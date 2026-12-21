@@ -1,0 +1,123 @@
+# Gestione intelligente del pulsante Avvia / Arresta Ricarica
+gestione_pulsante_ricarica:
+  alias: "Gestione Pulsante Ricarica"
+  sequence:
+    - choose:
+        # CASO 1: Cavo è in carica o programmazione armata -> Premendo il pulsante si ferma o annulla
+        - conditions:
+            - condition: or
+              conditions:
+                - condition: state
+                  entity_id: sensor.stato_cavo_colonnina
+                  state: "In carica"
+                - condition: state
+                  entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+                  state: "on"
+                - condition: state
+                  entity_id: input_boolean.avvio_programmato_attivo
+                  state: "on"
+          sequence:
+            - service: switch.turn_off
+              target:
+                entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+            - service: input_boolean.turn_off
+              target:
+                entity_id:
+                  - input_boolean.avvio_programmato_attivo
+                  - input_boolean.avvio_ricarica_richiesto
+
+        # CASO 2: Cavo è collegato (ma non in carica e non ancora armato)
+        - conditions:
+            - condition: state
+              entity_id: sensor.stato_cavo_colonnina
+              state: "Collegato"
+          sequence:
+            - choose:
+                # Sottocaso 2A: Modalità "Avvio immediato" -> Fa partire subito la carica
+                - conditions:
+                    - condition: state
+                      entity_id: input_select.modalita_avvio_ricarica
+                      state: "Avvio immediato"
+                  sequence:
+                    - service: input_boolean.turn_on
+                      target:
+                        entity_id: input_boolean.avvio_ricarica_richiesto
+                    - service: input_boolean.turn_off
+                      target:
+                        entity_id: input_boolean.avvio_programmato_attivo
+                    - service: switch.turn_on
+                      target:
+                        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+
+                # Sottocaso 2B: Modalità "Ora di avvio" (Pulsante Blu: Attiva avvio programmato)
+                - conditions:
+                    - condition: state
+                      entity_id: input_select.modalita_avvio_ricarica
+                      state: "Ora di avvio"
+                  sequence:
+                    - service: input_boolean.turn_on
+                      target:
+                        entity_id: input_boolean.avvio_programmato_attivo
+                    - service: input_boolean.turn_off
+                      target:
+                        entity_id: input_boolean.avvio_ricarica_richiesto
+                    - service: switch.turn_off
+                      target:
+                        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+  mode: restart
+
+# Annuncio vocale su tutti i dispositivi Alexa (integrazione nativa Alexa Devices)
+annuncio_alexa_wallbox:
+  alias: "Annuncio Alexa Wallbox"
+  description: "Invia un annuncio vocale a tutti i dispositivi Echo configurati in Alexa Devices"
+  fields:
+    messaggio:
+      description: "Testo dell'annuncio vocale"
+      example: "Il gestore della Wallbox ha regolato la corrente di ricarica."
+  sequence:
+    - variables:
+        singoli: >
+          {{ states.notify
+             | selectattr('entity_id', 'search', '(_annuncio|_announce)$')
+             | rejectattr('entity_id', 'search', '(this_device|ovunque|everywhere)')
+             | rejectattr('state', 'eq', 'unavailable')
+             | map(attribute='entity_id') | list }}
+        fallback: >
+          {{ states.notify
+             | selectattr('entity_id', 'search', '(_annuncio|_announce)$')
+             | rejectattr('entity_id', 'search', 'this_device')
+             | rejectattr('state', 'eq', 'unavailable')
+             | map(attribute='entity_id') | list }}
+        targets: "{{ singoli if (singoli | length) > 0 else fallback }}"
+    - if:
+        - condition: template
+          value_template: "{{ (targets | length) > 0 }}"
+      then:
+        - action: notify.send_message
+          target:
+            entity_id: "{{ targets }}"
+          data:
+            message: "{{ messaggio }}"
+  mode: queued
+  max: 5
+
+# Apertura automatica flusso video del Videocitofono su Echo Show Soggiorno e Pallade (Cucina)
+mostra_citofono_echo_show:
+  alias: "Mostra Videocitofono su Echo Show"
+  description: "Invia il comando di apertura video live a Echo Show di Gregorio (Soggiorno) e Pallade (Cucina)"
+  sequence:
+    - variables:
+        cam_name: "{{ states('input_text.nome_citofono_alexa') | trim or 'Videocitofono' }}"
+    - action: alexa_devices.send_text_command
+      data:
+        device_id: ca77d275a9dbc88d430040fd3603d8bb
+        text_command: "mostra {{ cam_name }}"
+      continue_on_error: true
+    - delay:
+        seconds: 1
+    - action: alexa_devices.send_text_command
+      data:
+        device_id: 8867d584b73e7258f4340619128b4ecf
+        text_command: "mostra {{ cam_name }}"
+      continue_on_error: true
+  mode: single

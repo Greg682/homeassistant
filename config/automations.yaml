@@ -1,0 +1,136 @@
+# 1. RESET ALLO SCOLLEGAMENTO FISICO DEL CAVO
+- id: reset_on_cable_disconnect
+  alias: "Reset: Scollegamento Cavo Auto"
+  description: "Disattiva interruttore e autorizzazioni solo quando il cavo viene staccato fisicamente"
+  trigger:
+    - platform: state
+      entity_id: sensor.ev_mobility_wouej_7kw_ev_charger_new_status
+      to:
+        - "available"
+        - "charger_free"
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id:
+          - input_boolean.avvio_ricarica_richiesto
+          - input_boolean.avvio_programmato_attivo
+          - input_boolean.fv_avvio_arresto_attivo
+          - input_boolean.fv_solo_solare_attivo
+  mode: single
+
+# 3. AVVIO PROGRAMMATO ALL'ORA STABILITA
+- id: scheduled_charging_start_trigger
+  alias: "Automazione: Avvio Programmato Ricarica a Orario"
+  description: "Avvia la carica all'ora impostata solo se l'utente ha premuto Avvia ricarica"
+  trigger:
+    - platform: time
+      at: input_datetime.ora_avvio_ricarica
+  condition:
+    - condition: state
+      entity_id: input_select.modalita_avvio_ricarica
+      state: "Ora di avvio"
+    - condition: state
+      entity_id: input_boolean.avvio_programmato_attivo
+      state: "on"
+    - condition: state
+      entity_id: sensor.stato_cavo_colonnina
+      state: "Collegato"
+  action:
+    - service: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.avvio_ricarica_richiesto
+    - service: switch.turn_on
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.avvio_programmato_attivo
+  mode: single
+
+# 4. ARRESTO PROGRAMMATO A ORARIO
+- id: scheduled_charging_stop_time
+  alias: "Automazione: Arresto Ricarica a Orario"
+  description: "Spegne la ricarica all'orario prefissato"
+  trigger:
+    - platform: time
+      at: input_datetime.ora_arresto_ricarica
+  condition:
+    - condition: state
+      entity_id: input_select.modalita_arresto_ricarica
+      state: "Arresta alle [ora di arresto]"
+    - condition: state
+      entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+      state: "on"
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.avvio_ricarica_richiesto
+  mode: single
+
+# 5. ARRESTO PROGRAMMATO A SOGLIA KWH
+- id: scheduled_charging_stop_kwh
+  alias: "Automazione: Arresto Ricarica a Soglia kWh"
+  description: "Spegne la ricarica quando viene erogata la quantità desiderata di kWh"
+  trigger:
+    - platform: state
+      entity_id: sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy
+  condition:
+    - condition: state
+      entity_id: input_select.modalita_arresto_ricarica
+      state: "Carica [numero kWh]"
+    - condition: state
+      entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+      state: "on"
+    - condition: template
+      value_template: >
+        {{ (states('sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy') | float(0)) >= (states('input_number.target_kwh_ricarica') | float(0)) }}
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.avvio_ricarica_richiesto
+  mode: single
+
+# 6. ARRESTO FINE RICARICA COLONNINA (100% O 80%)
+- id: scheduled_charging_stop_end
+  alias: "Automazione: Fine Ricarica Colonnina"
+  description: "Spegne l'interruttore quando la colonnina/auto segnala fine carica stabile per almeno 10 secondi"
+  trigger:
+    - platform: state
+      entity_id: sensor.ev_mobility_wouej_7kw_ev_charger_new_status
+      to:
+        - "charger_end"
+        - "charged"
+      for:
+        seconds: 10
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.avvio_ricarica_richiesto
+  mode: single
+
+# 7. SINCRONIZZAZIONE SLIDER CORRENTE -> COLONNINA WOUEJ
+- id: sync_slider_to_wallbox
+  alias: "Sync: Slider Corrente verso Colonnina"
+  description: "Invia il valore dello slider alla colonnina WOUEJ (minimo reale 10A)"
+  trigger:
+    - platform: state
+      entity_id: input_number.slider_corrente_ricarica
+  action:
+    - service: number.set_value
+      target:
+        entity_id: number.ev_mobility_wouej_7kw_ev_charger_new_charging_current
+      data:
+        value: "{{ [states('input_number.slider_corrente_ricarica') | int, 10] | max }}"
+  mode: restart

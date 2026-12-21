@@ -1,0 +1,15 @@
+[Unit]
+Description=Wallbox Automatic Current & Solar Charging Manager
+After=network-online.target mosquitto.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/homeassistant/wallbox_manager.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+# Secrets, tokens & credentials
+token.txt
+*.env
+citroen.json
+secrets.yaml
+
+# Backups, deploy tarballs, VM images & databases
+*.tar.gz
+*.zip
+*.vdi
+*.db
+*.db-*
+backups/
+vm/
+dashboard_pkg/
+tuya_build/
+
+# Python virtualenvs, caches & logs
+.venv/
+__pycache__/
+*.pyc
+*.log
+
+# Raw/temporary subprojects & scratch dumps
+pkpass_viewer/
+storico_sunnyboy/sma_storico/
+storico_sunnyboy/sunnyboy_stats_payload.json

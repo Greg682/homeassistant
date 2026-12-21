@@ -1,0 +1,160 @@
+title: Fotovoltaico
+views:
+  - title: In Diretta
+    path: solare
+    cards:
+      # 1. GAUGE POTENZA SOLARE ISTANTANEA (0 - 3600 W)
+      - type: gauge
+        entity: sensor.sunnyboy_potenza_solare
+        name: Potenza Solare Istantanea
+        unit: W
+        min: 0
+        max: 3600
+        needle: true
+        severity:
+          green: 1800
+          yellow: 600
+          red: 0
+
+      # 2. PRODUZIONE E STATO INVERTER
+      - type: glance
+        title: Produzione e Stato Inverter
+        show_name: true
+        show_icon: true
+        show_state: true
+        columns: 3
+        entities:
+          - entity: sensor.sunnyboy_energia_oggi
+            name: Oggi
+          - entity: sensor.sunnyboy_energia_totale
+            name: Totale Storico
+          - entity: sensor.sunnyboy_stato
+            name: Stato
+          - entity: sensor.sunnyboy_segnale_bluetooth
+            name: Segnale BT
+          - entity: sensor.sunnyboy_tensione_rete_ac
+            name: Rete AC
+          - entity: sensor.sunnyboy_ultimo_aggiornamento
+            name: Aggiornato
+
+      # 3. PARAMETRI RETE ELETTRICA (LATO AC)
+      - type: entities
+        title: Parametri Rete Elettrica (Lato AC)
+        show_header_toggle: false
+        entities:
+          - entity: sensor.sunnyboy_tensione_rete_ac
+            name: Tensione Rete (Inverter)
+          - entity: sensor.sunnyboy_corrente_ac
+            name: Corrente Immessa AC
+          - entity: sensor.sunnyboy_frequenza_rete
+            name: Frequenza di Rete
+          - entity: sensor.sunnyboy_intervallo_lettura
+            name: Frequenza Lettura Dinamica
+          - entity: binary_sensor.allarme_sovratensione_fotovoltaico
+            name: Allarme Sovratensione (≥ 250 V)
+          - entity: sensor.ev_mobility_wouej_7kw_ev_charger_new_voltage
+            name: Tensione Rete (Wallbox)
+
+      # 4. STRINGA PANNELLI 1 (MPPT 1)
+      - type: glance
+        title: Stringa Pannelli 1 (MPPT 1)
+        show_name: true
+        show_icon: true
+        show_state: true
+        columns: 3
+        entities:
+          - entity: sensor.sunnyboy_stringa_1_potenza
+            name: Potenza
+          - entity: sensor.sunnyboy_stringa_1_tensione
+            name: Tensione DC
+          - entity: sensor.sunnyboy_stringa_1_corrente
+            name: Corrente DC
+
+      # 5. PRODUZIONE ORARIA (ULTIMI 2 GIORNI)
+      - type: statistics-graph
+        title: Produzione Oraria (Ultimi 2 Giorni)
+        chart_type: bar
+        period: hour
+        days_to_show: 2
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.sunnyboy_energia_totale
+            name: kWh/ora
+
+      # 6. CURVA POTENZA SOLARE (ULTIME 48 ORE)
+      - type: history-graph
+        title: Curva Potenza Solare (Ultime 48 Ore)
+        hours_to_show: 48
+        refresh_interval: 30
+        entities:
+          - entity: sensor.sunnyboy_potenza_solare
+            name: Totale AC (W)
+          - entity: sensor.sunnyboy_stringa_1_potenza
+            name: Stringa 1 (W)
+          - entity: sensor.sunnyboy_stringa_2_potenza
+            name: Stringa 2 (W)
+
+      # 7. STRINGA PANNELLI 2 (MPPT 2)
+      - type: glance
+        title: Stringa Pannelli 2 (MPPT 2)
+        show_name: true
+        show_icon: true
+        show_state: true
+        columns: 3
+        entities:
+          - entity: sensor.sunnyboy_stringa_2_potenza
+            name: Potenza
+          - entity: sensor.sunnyboy_stringa_2_tensione
+            name: Tensione DC
+          - entity: sensor.sunnyboy_stringa_2_corrente
+            name: Corrente DC
+
+  - title: Storico
+    path: storico
+    cards:
+      # 1. PRODUZIONE ORARIA (ULTIMI 7 GIORNI)
+      - type: statistics-graph
+        title: Produzione Oraria (Ultimi 7 Giorni)
+        chart_type: bar
+        period: hour
+        days_to_show: 7
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.sunnyboy_energia_totale
+            name: kWh/ora
+
+      # 2. PRODUZIONE GIORNALIERA (ULTIME 2 SETTIMANE)
+      - type: statistics-graph
+        title: Produzione Giornaliera (Ultime 2 Settimane)
+        chart_type: bar
+        period: day
+        days_to_show: 14
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.sunnyboy_energia_totale
+            name: kWh/giorno
+
+      # 3. PRODUZIONE MENSILE (ULTIMI 2 ANNI)
+      - type: statistics-graph
+        title: Produzione Mensile (Ultimi 2 Anni)
+        chart_type: bar
+        period: month
+        days_to_show: 730
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.sunnyboy_energia_totale
+            name: kWh/mese
+
+      # 4. INTEGRITA ARCHIVIO & RECUPERO DATI
+      - type: entities
+        title: Integrità Archivio & Recupero Dati
+        show_header_toggle: false
+        entities:
+          - entity: button.sunnyboy_sincronizza_storico
+            name: Sincronizza storico
+          - entity: sensor.sunnyboy_controllo_archivio
+            name: Ultimo Controllo / Ripristino

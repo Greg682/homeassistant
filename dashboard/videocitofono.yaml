@@ -1,0 +1,68 @@
+title: Videocitofono
+views:
+  - title: Ingresso e Archivio
+    path: videocitofono
+    icon: mdi:doorbell-video
+    cards:
+      # 1. APERTURA VIDEO IN DIRETTA SOLO SU RICHIESTA (NESSUNO STREAMING SEMPRE APERTO)
+      - type: custom:button-card
+        entity: camera.soggiorno_videocitofono
+        name: Apri Video in Diretta — Cancello
+        label: "Tocca qui per aprire lo streaming live solo quando vuoi"
+        icon: mdi:video-outline
+        show_name: true
+        show_label: true
+        show_state: false
+        tap_action:
+          action: more-info
+        styles:
+          card:
+            - width: 100%
+            - min-height: 92px
+            - padding: 14px 18px
+            - box-sizing: border-box
+            - border-radius: 16px
+            - background: "linear-gradient(135deg, #1565c0 0%, #0d47a1 100%)"
+            - color: "#ffffff"
+            - box-shadow: "0 4px 14px rgba(13,71,161,0.28)"
+          icon:
+            - width: 38px
+            - height: 38px
+            - color: "#ffffff"
+          name:
+            - font-size: 1.15rem
+            - font-weight: 700
+            - color: "#ffffff"
+            - margin-top: 4px
+          label:
+            - font-size: 0.85rem
+            - color: "rgba(255,255,255,0.85)"
+            - margin-top: 2px
+
+      # 2. CONTROLLI, AUTOMAZIONI E TEST RAPIDO
+      - type: entities
+        title: Impostazioni e Automazioni Cancello
+        show_header_toggle: false
+        entities:
+          - entity: input_boolean.citofono_annunci_attivi
+            name: Annunci su tutti gli Echo (mov. 08:00–22:00)
+          - entity: input_boolean.citofono_video_echo_attivo
+            name: Video automatico Echo Show (Soggiorno + Pallade)
+          - entity: input_boolean.citofono_registrazione_attiva
+            name: Registrazione automatica Video + Foto
+          - entity: input_text.nome_citofono_alexa
+            name: Nome telecamera in Alexa
+          - entity: select.soggiorno_videocitofono_sensibilita_di_rilevamento_del_movimento
+            name: Sensibilità Movimento
+          - entity: button.soggiorno_videocitofono_riavvia
+            name: Riavvia Monitor Videocitofono
+          - type: divider
+          - entity: button.test_movimento_citofono
+            name: "Test Movimento (\"C'è qualcuno al cancello\")"
+          - entity: button.test_campanello_citofono
+            name: "Test Campanello (\"Hanno suonato al cancello\")"
+
+      # 3. ARCHIVIO REGISTRAZIONI CON PLAYER E PULSANTI CANCELLA
+      - type: custom:citofono-archive-card
+        entity: sensor.archivio_videocitofono
+        title: Archivio Movimenti e Suonate

@@ -1,0 +1,140 @@
+name: WOUEJ 7kW EV Charger
+products:
+  - id: mayntimyn6t6ot5c
+    manufacturer: WOUEJ
+    model: 7kW EV Charger
+entities:
+  - entity: number
+    name: Charging current
+    icon: "mdi:ev-plug-type2"
+    category: config
+    dps:
+      - id: 121
+        type: integer
+        name: value
+        unit: A
+        range:
+          min: 10
+          max: 32
+
+  - entity: switch
+    name: Charging switch
+    icon: "mdi:ev-station"
+    dps:
+      - id: 18
+        type: boolean
+        name: switch
+
+  - entity: sensor
+    name: Status
+    icon: "mdi:ev-station"
+    class: enum
+    dps:
+      - id: 3
+        type: string
+        name: sensor
+        mapping:
+          - dps_val: charger_charging
+            value: charging
+          - dps_val: charger_free
+            value: available
+          - dps_val: charger_insert
+            value: plugged_in
+          - dps_val: charger_free_fault
+            value: fault_unplugged
+          - dps_val: charger_wait
+            value: waiting
+          - dps_val: charger_pause
+            value: paused
+          - dps_val: charger_end
+            value: charged
+          - dps_val: charger_fault
+            value: fault
+
+  - entity: sensor
+    name: Voltage
+    class: voltage
+    dps:
+      - id: 107
+        type: integer
+        name: sensor
+        unit: V
+        class: measurement
+        mapping:
+          - scale: 10
+
+  - entity: sensor
+    name: Current
+    class: current
+    dps:
+      - id: 108
+        type: integer
+        name: sensor
+        unit: A
+        class: measurement
+        mapping:
+          - scale: 10
+
+  - entity: sensor
+    name: Power
+    class: power
+    dps:
+      - id: 112
+        type: integer
+        name: sensor
+        unit: W
+        class: measurement
+
+  - entity: sensor
+    name: Temperature
+    class: temperature
+    dps:
+      - id: 105
+        type: integer
+        name: sensor
+        unit: C
+        class: measurement
+        mapping:
+          - scale: 10
+
+  - entity: sensor
+    name: Total energy
+    class: energy
+    dps:
+      - id: 1
+        type: integer
+        name: sensor
+        unit: kWh
+        class: total_increasing
+        mapping:
+          - scale: 100
+
+  - entity: sensor
+    name: Session energy
+    class: energy
+    dps:
+      - id: 25
+        type: integer
+        name: sensor
+        unit: kWh
+        class: total_increasing
+        mapping:
+          - scale: 100
+
+  - entity: switch
+    name: Standby LED
+    category: config
+    icon: "mdi:led-on"
+    dps:
+      - id: 118
+        type: boolean
+        name: switch
+
+  - entity: switch
+    name: Plug and charge
+    category: config
+    icon: "mdi:ev-plug-type2"
+    dps:
+      - id: 102
+        type: boolean
+        name: switch

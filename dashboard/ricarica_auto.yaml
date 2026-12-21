@@ -1,0 +1,754 @@
+title: Ricarica Auto
+views:
+  - title: Gestione Ricarica
+    path: ricarica
+    icon: mdi:ev-station
+    cards:
+      # 1. TESTATA CON BADGE STATO CAVO (Rettangolo Arrotondato in alto a destra)
+      - type: markdown
+        content: >
+          {% set st = states('sensor.stato_cavo_colonnina') %}
+          {% if st == 'In carica' %}
+            {% set bg_col = '#2e7d32' %}
+            {% set txt = 'IN CARICA' %}
+            {% set icon = '⚡' %}
+          {% elif st == 'Collegato' %}
+            {% set bg_col = '#f57c00' %}
+            {% set txt = 'COLLEGATO' %}
+            {% set icon = '🔌' %}
+          {% else %}
+            {% set bg_col = '#d32f2f' %}
+            {% set txt = 'SCOLLEGATO' %}
+            {% set icon = '✕' %}
+          {% endif %}
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 6px;">
+            <div style="font-size: 1.3rem; font-weight: 700; color: var(--primary-text-color);">
+              🚗 Wallbox 7kW
+            </div>
+            <div style="background-color: {{ bg_col }}; color: #ffffff; padding: 7px 18px; border-radius: 18px; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.6px; box-shadow: 0 3px 8px rgba(0,0,0,0.25); display: flex; align-items: center; gap: 6px;">
+              <span>{{ icon }}</span>
+              <span>{{ txt }}</span>
+            </div>
+          </div>
+
+      # 2. GRANDE PULSANTE CENTRALE CON LA GRANDE ICONA DELLA COLONNINA
+      - type: custom:button-card
+        entity: sensor.stato_pulsante_ricarica
+        icon: mdi:ev-station
+        show_name: true
+        show_icon: true
+        show_state: false
+        show_label: true
+        size: 85px
+        tap_action:
+          action: call-service
+          service: script.gestione_pulsante_ricarica
+        styles:
+          card:
+            - height: 180px
+            - border-radius: 24px
+            - box-shadow: 0 4px 16px rgba(0,0,0,0.12)
+            - transition: all 0.25s ease
+            - cursor: pointer
+            - margin: 8px 0
+            - padding: 12px 0
+          icon:
+            - width: 85px
+            - height: 85px
+            - transition: all 0.25s ease
+          name:
+            - font-size: 1.35rem
+            - font-weight: 700
+            - letter-spacing: 0.5px
+            - margin-top: 8px
+          label:
+            - font-size: 0.95rem
+            - font-weight: 500
+            - margin-top: 2px
+        state:
+          # Cavo scollegato (#C0C0C0)
+          - value: "scollegato"
+            name: "Avvia ricarica"
+            label: "Scollegato"
+            icon: mdi:ev-station
+            styles:
+              card:
+                - border: "2px solid #C0C0C0"
+                - background-color: "rgba(192, 192, 192, 0.08)"
+              icon:
+                - color: "#C0C0C0"
+              name:
+                - color: "#C0C0C0"
+              label:
+                - color: "#C0C0C0"
+
+          # Cavo collegato ma non in carica - Modalità Immediata (#00C000)
+          - value: "collegato"
+            name: "Avvia ricarica"
+            label: "Collegato"
+            icon: mdi:ev-station
+            styles:
+              card:
+                - border: "2px solid #00C000"
+                - background-color: "rgba(0, 192, 0, 0.08)"
+              icon:
+                - color: "#00C000"
+              name:
+                - color: "#00C000"
+              label:
+                - color: "#00C000"
+
+          # Cavo collegato e programmato per avvio posticipato - In attesa (#80CFFC)
+          - value: "programmato_attesa"
+            name: "Attiva avvio programmato"
+            label: "In attesa"
+            icon: mdi:ev-station
+            styles:
+              card:
+                - border: "2px solid #80CFFC"
+                - background-color: "rgba(128, 207, 252, 0.12)"
+              icon:
+                - color: "#80CFFC"
+              name:
+                - color: "#80CFFC"
+              label:
+                - color: "#80CFFC"
+
+          # Cavo collegato e programmazione attivata / in attesa orario (#D23606)
+          - value: "programmato_armato"
+            name: "Arresta ricarica"
+            label: "Acceso (In attesa orario)"
+            icon: mdi:ev-station
+            styles:
+              card:
+                - border: "2px solid #D23606"
+                - background-color: "rgba(210, 54, 6, 0.08)"
+              icon:
+                - color: "#D23606"
+              name:
+                - color: "#D23606"
+              label:
+                - color: "#D23606"
+
+          # Cavo collegato e in carica attiva (#D23606)
+          - value: "in_carica"
+            name: "Arresta ricarica"
+            label: "Acceso"
+            icon: mdi:ev-station
+            styles:
+              card:
+                - border: "2px solid #D23606"
+                - background-color: "rgba(210, 54, 6, 0.08)"
+              icon:
+                - color: "#D23606"
+              name:
+                - color: "#D23606"
+              label:
+                - color: "#D23606"
+
+      # 3. PANNELLO UNICO: REGOLAZIONE CORRENTE DI CARICA + GESTIONE AUTOMATICA CORRENTE
+      - type: custom:group-panel-card
+        title: Regolazione Corrente di Carica
+        cards:
+          - type: tile
+            entity: input_number.slider_corrente_ricarica
+            name: Imposta Corrente (10 – 32 A)
+            icon: mdi:gauge
+            color: blue
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          - type: horizontal-stack
+            cards:
+              - type: custom:button-card
+                entity: input_number.slider_corrente_ricarica
+                name: "10 A"
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: input_number.set_value
+                  service_data:
+                    entity_id: input_number.slider_corrente_ricarica
+                    value: 10
+                styles:
+                  card:
+                    - height: 46px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 1rem
+                state:
+                  - value: "10.0"
+                    styles:
+                      card:
+                        - background-color: "#1976d2"
+                        - color: "#ffffff"
+                        - box-shadow: "0 3px 10px rgba(25,118,210,0.35)"
+
+              - type: custom:button-card
+                entity: input_number.slider_corrente_ricarica
+                name: "16 A"
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: input_number.set_value
+                  service_data:
+                    entity_id: input_number.slider_corrente_ricarica
+                    value: 16
+                styles:
+                  card:
+                    - height: 46px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 1rem
+                state:
+                  - value: "16.0"
+                    styles:
+                      card:
+                        - background-color: "#1976d2"
+                        - color: "#ffffff"
+                        - box-shadow: "0 3px 10px rgba(25,118,210,0.35)"
+
+              - type: custom:button-card
+                entity: input_number.slider_corrente_ricarica
+                name: "24 A"
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: input_number.set_value
+                  service_data:
+                    entity_id: input_number.slider_corrente_ricarica
+                    value: 24
+                styles:
+                  card:
+                    - height: 46px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 1rem
+                state:
+                  - value: "24.0"
+                    styles:
+                      card:
+                        - background-color: "#1976d2"
+                        - color: "#ffffff"
+                        - box-shadow: "0 3px 10px rgba(25,118,210,0.35)"
+
+              - type: custom:button-card
+                entity: input_number.slider_corrente_ricarica
+                name: "32 A"
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: input_number.set_value
+                  service_data:
+                    entity_id: input_number.slider_corrente_ricarica
+                    value: 32
+                styles:
+                  card:
+                    - height: 46px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 1rem
+                state:
+                  - value: "32.0"
+                    styles:
+                      card:
+                        - background-color: "#1976d2"
+                        - color: "#ffffff"
+                        - box-shadow: "0 3px 10px rgba(25,118,210,0.35)"
+
+          - type: tile
+            entity: number.ev_mobility_wouej_7kw_ev_charger_new_charging_current
+            name: Valore Attivo Colonnina
+            icon: mdi:ev-plug-type2
+            color: green
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          - type: section-divider
+            label: Controllo Automatico Tensione
+
+          - type: custom:button-card
+            entity: input_boolean.gestione_automatica_corrente
+            name: Gestione Automatica Corrente
+            icon: mdi:flash-auto
+            show_state: false
+            show_label: false
+            tap_action:
+              action: toggle
+            styles:
+              card:
+                - width: 100%
+                - min-height: 54px
+                - padding: 0 18px
+                - border-radius: 14px
+                - box-sizing: border-box
+                - transition: all 0.2s ease
+              grid:
+                - display: flex
+                - flex-direction: row
+                - align-items: center
+                - justify-content: center
+                - gap: 10px
+                - width: 100%
+              icon:
+                - width: 24px
+                - height: 24px
+                - flex-shrink: 0
+              name:
+                - font-weight: 700
+                - font-size: 1.02rem
+                - white-space: normal
+                - overflow: visible
+                - text-overflow: unset
+            state:
+              - value: "off"
+                styles:
+                  card:
+                    - background-color: "#e0e0e0"
+                    - color: "#333333"
+                    - border: "1px solid #bdbdbd"
+                  icon:
+                    - color: "#555555"
+              - value: "on"
+                styles:
+                  card:
+                    - background-color: "#d32f2f"
+                    - color: "#ffffff"
+                    - border: "1px solid #b71c1c"
+                    - box-shadow: "0 4px 12px rgba(211,47,47,0.35)"
+                  icon:
+                    - color: "#ffffff"
+
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: input_boolean.gestione_automatica_corrente
+                state: "on"
+            card:
+              type: vertical-stack
+              cards:
+                - type: markdown
+                  content: >
+                    {% set st = state_attr('sensor.storico_gestione_corrente', 'status_text') or 'Monitoraggio attivo...' %}
+                    {% set last2 = state_attr('sensor.storico_gestione_corrente', 'last2_md') or '_Nessuna modifica effettuata finora._' %}
+                    **Stato:** {{ st }}
+
+                    {{ last2 }}
+                - type: custom:button-card
+                  name: "📋 Storico operazioni Gestione Corrente →"
+                  show_icon: false
+                  show_state: false
+                  tap_action:
+                    action: navigate
+                    navigation_path: /ricarica-auto/storico-corrente
+                  styles:
+                    card:
+                      - width: 100%
+                      - min-height: 44px
+                      - padding: 0 14px
+                      - box-sizing: border-box
+                      - border-radius: 10px
+                      - background-color: "rgba(211,47,47,0.10)"
+                      - border: "1px solid rgba(211,47,47,0.35)"
+                      - color: "#c62828"
+                      - font-weight: 600
+                      - font-size: 0.92rem
+                    name:
+                      - white-space: normal
+                      - overflow: visible
+
+      # 4. PROGRAMMAZIONE AVVIO
+      - type: entities
+        title: Modalità Avvio
+        show_header_toggle: false
+        entities:
+          - entity: switch.ev_mobility_wouej_7kw_ev_charger_new_plug_and_charge
+            name: Ricarica alla connessione
+            icon: mdi:ev-plug-type2
+          - entity: input_select.modalita_avvio_ricarica
+            name: Avvio Ricarica
+          - type: conditional
+            conditions:
+              - entity: input_select.modalita_avvio_ricarica
+                state: "Ora di avvio"
+            row:
+              entity: input_datetime.ora_avvio_ricarica
+              name: Orario di Partenza
+
+      # 5. PROGRAMMAZIONE ARRESTO
+      - type: vertical-stack
+        cards:
+          - type: entities
+            title: Condizione di Arresto
+            show_header_toggle: false
+            entities:
+              - entity: input_select.modalita_arresto_ricarica
+                name: Criterio Spegnimento
+              - type: conditional
+                conditions:
+                  - entity: input_select.modalita_arresto_ricarica
+                    state: "Arresta alle [ora di arresto]"
+                row:
+                  entity: input_datetime.ora_arresto_ricarica
+                  name: Orario di Spegnimento
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: input_select.modalita_arresto_ricarica
+                state: "Carica [numero kWh]"
+            card:
+              type: tile
+              entity: input_number.target_kwh_ricarica
+              name: Soglia Energia da Caricare (kWh)
+              icon: mdi:lightning-bolt
+              color: amber
+              features_position: bottom
+              features:
+                - type: numeric-input
+                  style: slider
+
+      # 6. TELEMETRIA E DATI IN TEMPO REALE DURANTE LA CARICA
+      - type: glance
+        title: Telemetria in Tempo Reale
+        show_name: true
+        show_icon: true
+        show_state: true
+        columns: 3
+        entities:
+          - entity: sensor.tempo_trascorso_ricarica
+            name: Tempo Trascorso
+          - entity: sensor.corrente_reale_ricarica
+            name: Corrente Reale
+          - entity: sensor.ev_mobility_wouej_7kw_ev_charger_new_voltage
+            name: Voltaggio Rete
+          - entity: sensor.potenza_ricarica_kw
+            name: Potenza (kW)
+          - entity: sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy
+            name: kWh Caricati
+          - entity: sensor.ev_mobility_wouej_7kw_ev_charger_new_temperature
+            name: Temperatura
+
+      # 6B. NUOVO PANNELLO: RICARICA CON FOTOVOLTAICO (Configurabile solo con cavo collegato)
+      - type: custom:group-panel-card
+        title: Ricarica con Fotovoltaico
+        disabled_when:
+          entity: sensor.stato_cavo_colonnina
+          state: "Scollegato"
+          message: "🔌 Cavo scollegato — collega il cavo all'auto per configurare la ricarica fotovoltaica."
+        cards:
+          # PULSANTE ATTIVAZIONE MODALITÀ AVVIO / ARRESTO (SUBITO SOTTO IL TITOLO)
+          - type: custom:button-card
+            entity: input_boolean.fv_avvio_arresto_attivo
+            icon: mdi:solar-power-variant
+            show_state: false
+            tap_action:
+              action: toggle
+            styles:
+              card:
+                - width: 100%
+                - min-height: 52px
+                - padding: 0 18px
+                - border-radius: 14px
+                - box-sizing: border-box
+                - transition: all 0.2s ease
+              grid:
+                - display: flex
+                - flex-direction: row
+                - align-items: center
+                - justify-content: center
+                - gap: 10px
+                - width: 100%
+              icon:
+                - width: 24px
+                - height: 24px
+                - flex-shrink: 0
+              name:
+                - font-weight: 700
+                - font-size: 1rem
+                - white-space: normal
+                - overflow: visible
+                - text-overflow: unset
+            state:
+              - value: "off"
+                name: "Attiva (Avvio / Arresto Solare)"
+                styles:
+                  card:
+                    - background-color: "#e0e0e0"
+                    - color: "#333333"
+                    - border: "1px solid #bdbdbd"
+                  icon:
+                    - color: "#555555"
+              - value: "on"
+                name: "Attivato (Avvio / Arresto Solare)"
+                styles:
+                  card:
+                    - background-color: "#d32f2f"
+                    - color: "#ffffff"
+                    - border: "1px solid #b71c1c"
+                    - box-shadow: "0 4px 12px rgba(211,47,47,0.35)"
+                  icon:
+                    - color: "#ffffff"
+
+          # SEZIONE 1: AVVIO RICARICA
+          - type: section-divider
+            label: Avvio Ricarica
+
+          - type: tile
+            entity: input_number.fv_soglia_avvio_w
+            name: Potenza Solare Avvio (500 – 4000 W)
+            icon: mdi:solar-power
+            color: amber
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          - type: tile
+            entity: input_number.fv_ampere_avvio
+            name: Corrente di Ricarica Avvio (10 – 32 A)
+            icon: mdi:current-ac
+            color: blue
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          # SEZIONE 2: ARRESTO RICARICA
+          - type: section-divider
+            label: Arresto Ricarica
+
+          - type: tile
+            entity: input_number.fv_soglia_arresto_w
+            name: Potenza Solare Arresto (4000 – 500 W)
+            icon: mdi:weather-cloudy
+            color: deep-orange
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          # SEZIONE 3: SOLO DA SOLARE
+          - type: section-divider
+            label: Solo da solare
+
+          - type: custom:button-card
+            entity: input_boolean.fv_solo_solare_attivo
+            icon: mdi:white-balance-sunny
+            show_state: false
+            tap_action:
+              action: toggle
+            styles:
+              card:
+                - width: 100%
+                - min-height: 52px
+                - padding: 0 18px
+                - border-radius: 14px
+                - box-sizing: border-box
+                - transition: all 0.2s ease
+              grid:
+                - display: flex
+                - flex-direction: row
+                - align-items: center
+                - justify-content: center
+                - gap: 10px
+                - width: 100%
+              icon:
+                - width: 24px
+                - height: 24px
+                - flex-shrink: 0
+              name:
+                - font-weight: 700
+                - font-size: 1.02rem
+                - white-space: normal
+                - overflow: visible
+                - text-overflow: unset
+            state:
+              - value: "off"
+                name: "Attiva"
+                styles:
+                  card:
+                    - background-color: "#e0e0e0"
+                    - color: "#333333"
+                    - border: "1px solid #bdbdbd"
+                  icon:
+                    - color: "#555555"
+              - value: "on"
+                name: "Attivato"
+                styles:
+                  card:
+                    - background-color: "#d32f2f"
+                    - color: "#ffffff"
+                    - border: "1px solid #b71c1c"
+                    - box-shadow: "0 4px 12px rgba(211,47,47,0.35)"
+                  icon:
+                    - color: "#ffffff"
+
+          - type: tile
+            entity: input_number.fv_soglia_solo_solare_w
+            name: Potenza Avvio Solo da Solare (1000 – 4000 W)
+            icon: mdi:white-balance-sunny
+            color: green
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: input_boolean.fv_solo_solare_attivo
+                state: "on"
+            card:
+              type: vertical-stack
+              cards:
+                - type: markdown
+                  content: >
+                    {% set st = state_attr('sensor.storico_solo_solare', 'status_text') or 'Monitoraggio solare attivo...' %}
+                    {% set soglia = states('input_number.fv_soglia_solo_solare_w') | int(1500) %}
+                    **Stato Solo da solare:** {{ st }}
+
+                    _Avvio a 10 A ≥ {{ soglia }} W • Modulazione 10–24 A • Arresto < {{ [soglia - 500, 0] | max }} W (anti-nuvole 2,5 min)_
+                - type: custom:button-card
+                  name: "📋 Storico operazioni Solo da solare →"
+                  show_icon: false
+                  show_state: false
+                  tap_action:
+                    action: navigate
+                    navigation_path: /ricarica-auto/storico-solare
+                  styles:
+                    card:
+                      - width: 100%
+                      - min-height: 44px
+                      - padding: 0 14px
+                      - box-sizing: border-box
+                      - border-radius: 10px
+                      - background-color: "rgba(46,125,50,0.12)"
+                      - border: "1px solid rgba(46,125,50,0.40)"
+                      - color: "#2e7d32"
+                      - font-weight: 600
+                      - font-size: 0.92rem
+                    name:
+                      - white-space: normal
+                      - overflow: visible
+
+      # 7. FOTOVOLTAICO (SMA SUNNY BOY 3600TL-21)
+      - type: glance
+        title: Fotovoltaico (Sunny Boy 3600TL-21)
+        show_name: true
+        show_icon: true
+        show_state: true
+        columns: 3
+        entities:
+          - entity: sensor.sunnyboy_potenza_solare
+            name: Potenza Solare
+          - entity: sensor.sunnyboy_energia_oggi
+            name: Prodotto Oggi
+          - entity: sensor.sunnyboy_tensione_rete_ac
+            name: Rete Inverter
+
+      # 8. GRAFICO CONSUMO E STORICO
+      - type: history-graph
+        title: Andamento Potenza (Ultime 4 Ore)
+        hours_to_show: 4
+        refresh_interval: 10
+        entities:
+          - entity: sensor.potenza_ricarica_kw
+            name: Potenza (kW)
+
+  # SUBVIEW 1: STORICO GESTIONE AUTOMATICA CORRENTE
+  - title: Storico Gestione Corrente
+    path: storico-corrente
+    subview: true
+    back_path: /ricarica-auto/ricarica
+    icon: mdi:history
+    cards:
+      - type: custom:button-card
+        name: "← Torna a Ricarica Auto"
+        show_icon: false
+        show_state: false
+        tap_action:
+          action: navigate
+          navigation_path: /ricarica-auto/ricarica
+        styles:
+          card:
+            - height: 44px
+            - border-radius: 12px
+            - font-weight: 600
+
+      - type: markdown
+        title: Storico Operazioni — Gestione Automatica Corrente
+        content: >
+          {% set full = state_attr('sensor.storico_gestione_corrente', 'full_md') or '_Nessuna operazione registrata nello storico._' %}
+          {{ full }}
+
+      - type: custom:button-card
+        name: "🗑️ Cancella storico Gestione Corrente"
+        show_icon: false
+        show_state: false
+        tap_action:
+          action: call-service
+          service: button.press
+          service_data:
+            entity_id: button.cancella_storico_corrente
+          confirmation:
+            text: "Vuoi davvero cancellare tutte le voci dello storico Gestione Corrente?"
+        styles:
+          card:
+            - height: 48px
+            - border-radius: 12px
+            - background-color: "#d32f2f"
+            - color: "#ffffff"
+            - font-weight: 700
+
+  # SUBVIEW 2: STORICO SOLO DA SOLARE
+  - title: Storico Solo da Solare
+    path: storico-solare
+    subview: true
+    back_path: /ricarica-auto/ricarica
+    icon: mdi:solar-panel-large
+    cards:
+      - type: custom:button-card
+        name: "← Torna a Ricarica Auto"
+        show_icon: false
+        show_state: false
+        tap_action:
+          action: navigate
+          navigation_path: /ricarica-auto/ricarica
+        styles:
+          card:
+            - height: 44px
+            - border-radius: 12px
+            - font-weight: 600
+
+      - type: markdown
+        title: Storico Operazioni — Ricarica Solo da Solare
+        content: >
+          {% set full = state_attr('sensor.storico_solo_solare', 'full_md') or '_Nessuna sessione Solo da solare registrata nello storico._' %}
+          {{ full }}
+
+      - type: custom:button-card
+        name: "🗑️ Cancella storico Solo da Solare"
+        show_icon: false
+        show_state: false
+        tap_action:
+          action: call-service
+          service: button.press
+          service_data:
+            entity_id: button.cancella_storico_solare
+          confirmation:
+            text: "Vuoi davvero cancellare tutte le sessioni dello storico Solo da Solare?"
+        styles:
+          card:
+            - height: 48px
+            - border-radius: 12px
+            - background-color: "#d32f2f"
+            - color: "#ffffff"
+            - font-weight: 700

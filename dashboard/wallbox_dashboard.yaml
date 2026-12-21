@@ -1,0 +1,64 @@
+# ==============================================================================
+# SCHEDA LOVELACE PER SMARTPHONE / APP MOBILE: WALLBOX WOUEJ 7kW
+# Da incollare nella Dashboard di Home Assistant (Modifica Dashboard -> Aggiungi Scheda -> Vista Manuale)
+# ==============================================================================
+
+type: vertical-stack
+title: 🚗 Stazione di Ricarica WOUEJ 7kW
+cards:
+  # 1. Pulsante Principale di Avvio/Arresto Immediato
+  - type: entity
+    entity: input_boolean.wouej_immediate_charge
+    name: Stato Ricarica
+    icon: mdi:ev-station
+    state_color: true
+
+  # 2. Slider di Selezione Corrente Fine (5A - 32A, Default 16A, step 1A)
+  - type: entities
+    title: ⚙️ Regolazione Potenza
+    show_header_toggle: false
+    entities:
+      - entity: input_number.wouej_charging_current
+        name: Corrente di Carica (5A - 32A)
+      - type: divider
+      - type: buttons
+        entities:
+          - entity: script.imposta_carica_lenta_6a
+            name: 6A Eco
+          - entity: script.imposta_profilo_notturno
+            name: 16A Standard
+          - entity: script.imposta_carica_rapida_32a
+            name: 32A Max
+
+  # 3. Gestione Programmazione Oraria & Spegnimento
+  - type: entities
+    title: ⏰ Programmazione & Timer Spegnimento
+    show_header_toggle: false
+    entities:
+      - entity: input_boolean.wouej_schedule_enabled
+        name: Attiva Programmazione Oraria
+      - entity: input_datetime.wouej_start_time
+        name: Orario Avvio
+      - entity: input_datetime.wouej_stop_time
+        name: Orario Fine
+      - type: divider
+      - entity: input_boolean.wouej_timer_enabled
+        name: Spegnimento Automatico a Timer
+      - entity: input_number.wouej_charge_duration_hours
+        name: Durata Spegnimento (Ore)
+      - entity: timer.wouej_charging_countdown
+        name: Tempo Residuo Timer
+
+  # 4. Monitoraggio Consumi e Rete (Sensori Tuya)
+  - type: glance
+    title: 📊 Telemetria in Tempo Reale
+    entities:
+      - entity: sensor.wouej_tensione_rete
+        name: Tensione
+        icon: mdi:flash-outline
+      - entity: sensor.wouej_potenza_istantanea
+        name: Potenza (kW)
+        icon: mdi:gauge
+      - entity: sensor.wouej_energia_totale
+        name: Energia (kWh)
+        icon: mdi:battery-charging

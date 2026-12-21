@@ -1,0 +1,139 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "ricarica auto",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AvviaRicaricaIntent",
+          "slots": [
+            {
+              "name": "ampere",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "avvia la ricarica",
+            "avvia ricarica",
+            "inizia la ricarica",
+            "fai partire la ricarica",
+            "accendi la ricarica",
+            "avvia la ricarica a {ampere} ampere",
+            "avvia ricarica a {ampere} ampere",
+            "inizia la ricarica a {ampere} ampere",
+            "fai partire la ricarica a {ampere} ampere",
+            "carica a {ampere} ampere",
+            "di avviare la ricarica",
+            "di avviare la ricarica a {ampere} ampere"
+          ]
+        },
+        {
+          "name": "ImpostaCorrenteIntent",
+          "slots": [
+            {
+              "name": "ampere",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "imposta la corrente wall box a {ampere} ampere",
+            "imposta la corrente wallbox a {ampere} ampere",
+            "imposta la corrente della wall box a {ampere} ampere",
+            "imposta la corrente della wallbox a {ampere} ampere",
+            "imposta la corrente a {ampere} ampere",
+            "imposta corrente a {ampere} ampere",
+            "metti la corrente a {ampere} ampere",
+            "cambia la corrente a {ampere} ampere",
+            "regola la corrente a {ampere} ampere",
+            "imposta {ampere} ampere",
+            "di impostare la corrente wall box a {ampere} ampere",
+            "di impostare la corrente a {ampere} ampere"
+          ]
+        },
+        {
+          "name": "ProgrammaRicaricaIntent",
+          "slots": [
+            {
+              "name": "orario",
+              "type": "AMAZON.TIME"
+            },
+            {
+              "name": "ampere",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "programma avvio ricarica alle ore {orario}",
+            "programma avvio ricarica alle {orario}",
+            "programma la ricarica alle ore {orario}",
+            "programma la ricarica alle {orario}",
+            "programma ricarica alle ore {orario}",
+            "programma ricarica alle {orario}",
+            "avvia la ricarica alle ore {orario}",
+            "avvia la ricarica alle {orario}",
+            "programma avvio ricarica alle ore {orario} a {ampere} ampere",
+            "programma avvio ricarica alle {orario} a {ampere} ampere",
+            "programma la ricarica alle ore {orario} a {ampere} ampere",
+            "programma la ricarica alle {orario} a {ampere} ampere",
+            "programma ricarica alle ore {orario} a {ampere} ampere",
+            "programma ricarica alle {orario} a {ampere} ampere",
+            "avvia la ricarica alle ore {orario} a {ampere} ampere",
+            "avvia la ricarica alle {orario} a {ampere} ampere",
+            "di programmare avvio ricarica alle ore {orario}",
+            "di programmare avvio ricarica alle ore {orario} a {ampere} ampere",
+            "di programmare la ricarica alle ore {orario}",
+            "di programmare la ricarica alle ore {orario} a {ampere} ampere"
+          ]
+        },
+        {
+          "name": "ArrestaRicaricaIntent",
+          "slots": [],
+          "samples": [
+            "arresta la ricarica",
+            "arresta ricarica",
+            "ferma la ricarica",
+            "ferma ricarica",
+            "interrompi la ricarica",
+            "spegni la ricarica",
+            "spegni la wall box",
+            "spegni la wallbox",
+            "annulla la programmazione",
+            "di arrestare la ricarica",
+            "di fermare la ricarica"
+          ]
+        },
+        {
+          "name": "StatoRicaricaIntent",
+          "slots": [],
+          "samples": [
+            "stato",
+            "stato ricarica",
+            "stato della ricarica",
+            "stato della wall box",
+            "stato della wallbox",
+            "come sta caricando",
+            "a quanto sta caricando",
+            "dimmi lo stato",
+            "dimmi lo stato della ricarica"
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

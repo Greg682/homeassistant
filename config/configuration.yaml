@@ -1,0 +1,697 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+homeassistant:
+  allowlist_external_dirs:
+    - /config/www/citofono_archivio
+
+# Storico dettagliato (finestra mobile 7 giorni); le statistiche giornaliere/mensili restano per sempre
+recorder:
+  purge_keep_days: 7
+
+# Endpoint Custom Skill Alexa (/api/alexa)
+alexa:
+
+# Gestione comandi vocali Alexa per la Wallbox
+intent_script:
+  AvviaRicaricaIntent:
+    action:
+      - variables:
+          has_amp: "{{ ampere is defined and (ampere | string | trim) != '' }}"
+          amp_val: "{{ ampere | int(0) if (ampere is defined and (ampere | string | trim) != '') else 0 }}"
+          amp_ok: "{{ (not has_amp) or (amp_val >= 10 and amp_val <= 32) }}"
+          cavo_ok: "{{ states('sensor.stato_cavo_colonnina') != 'Scollegato' }}"
+      - if:
+          - condition: template
+            value_template: "{{ cavo_ok and amp_ok }}"
+        then:
+          - if:
+              - condition: template
+                value_template: "{{ has_amp }}"
+            then:
+              - service: input_number.set_value
+                target:
+                  entity_id: input_number.slider_corrente_ricarica
+                data:
+                  value: "{{ amp_val }}"
+              - service: number.set_value
+                target:
+                  entity_id: number.ev_mobility_wouej_7kw_ev_charger_new_charging_current
+                data:
+                  value: "{{ amp_val }}"
+          - service: input_select.select_option
+            target:
+              entity_id: input_select.modalita_avvio_ricarica
+            data:
+              option: "Avvio immediato"
+          - service: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.avvio_ricarica_richiesto
+          - service: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.avvio_programmato_attivo
+          - service: switch.turn_on
+            target:
+              entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    speech:
+      type: plain
+      text: >
+        {% set has_amp = ampere is defined and (ampere | string | trim) != '' %}
+        {% set amp_val = ampere | int(0) if has_amp else (states('input_number.slider_corrente_ricarica') | int(16)) %}
+        {% if states('sensor.stato_cavo_colonnina') == 'Scollegato' %}
+          Attenzione, il cavo non risulta collegato all'auto. Collegalo prima di avviare la ricarica.
+        {% elif has_amp and (amp_val < 10 or amp_val > 32) %}
+          Valore non valido. Puoi impostare una corrente compresa tra 10 e 32 ampere.
+        {% else %}
+          Ricarica avviata a {{ amp_val }} ampere.
+        {% endif %}
+
+  ImpostaCorrenteIntent:
+    action:
+      - variables:
+          amp_val: "{{ ampere | int(0) if (ampere is defined and (ampere | string | trim) != '') else 0 }}"
+      - if:
+          - condition: template
+            value_template: "{{ amp_val >= 10 and amp_val <= 32 }}"
+        then:
+          - service: input_number.set_value
+            target:
+              entity_id: input_number.slider_corrente_ricarica
+            data:
+              value: "{{ amp_val }}"
+          - service: number.set_value
+            target:
+              entity_id: number.ev_mobility_wouej_7kw_ev_charger_new_charging_current
+            data:
+              value: "{{ amp_val }}"
+    speech:
+      type: plain
+      text: >
+        {% set amp_val = ampere | int(0) if (ampere is defined and (ampere | string | trim) != '') else 0 %}
+        {% if amp_val >= 10 and amp_val <= 32 %}
+          Corrente della wallbox impostata a {{ amp_val }} ampere.
+        {% else %}
+          Valore non valido. Puoi impostare una corrente compresa tra 10 e 32 ampere.
+        {% endif %}
+
+  ProgrammaRicaricaIntent:
+    action:
+      - variables:
+          ora_str: "{{ orario | string | trim if (orario is defined) else '' }}"
+          ora_ok: "{{ ':' in ora_str and (ora_str | length) >= 4 }}"
+          ora_hms: "{{ ora_str ~ ':00' if (ora_str | length) == 5 else ora_str }}"
+          has_amp: "{{ ampere is defined and (ampere | string | trim) != '' }}"
+          amp_val: "{{ ampere | int(0) if (ampere is defined and (ampere | string | trim) != '') else 0 }}"
+          amp_ok: "{{ (not has_amp) or (amp_val >= 10 and amp_val <= 32) }}"
+      - if:
+          - condition: template
+            value_template: "{{ ora_ok and amp_ok }}"
+        then:
+          - if:
+              - condition: template
+                value_template: "{{ has_amp }}"
+            then:
+              - service: input_number.set_value
+                target:
+                  entity_id: input_number.slider_corrente_ricarica
+                data:
+                  value: "{{ amp_val }}"
+              - service: number.set_value
+                target:
+                  entity_id: number.ev_mobility_wouej_7kw_ev_charger_new_charging_current
+                data:
+                  value: "{{ amp_val }}"
+          - service: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.ora_avvio_ricarica
+            data:
+              time: "{{ ora_hms }}"
+          - service: input_select.select_option
+            target:
+              entity_id: input_select.modalita_avvio_ricarica
+            data:
+              option: "Ora di avvio"
+          - service: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.avvio_programmato_attivo
+          - service: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.avvio_ricarica_richiesto
+          - service: switch.turn_off
+            target:
+              entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    speech:
+      type: plain
+      text: >
+        {% set ora_str = orario | string | trim if (orario is defined) else '' %}
+        {% set ora_ok = ':' in ora_str and (ora_str | length) >= 4 %}
+        {% set has_amp = ampere is defined and (ampere | string | trim) != '' %}
+        {% set amp_val = ampere | int(0) if has_amp else (states('input_number.slider_corrente_ricarica') | int(16)) %}
+        {% if not ora_ok %}
+          Non ho capito l'orario esatto. Riprova specificando l'ora precisa, ad esempio alle 9 e 00.
+        {% elif has_amp and (amp_val < 10 or amp_val > 32) %}
+          Valore non valido. Puoi impostare una corrente compresa tra 10 e 32 ampere.
+        {% else %}
+          Avvio ricarica programmato alle ore {{ ora_str }} a {{ amp_val }} ampere.{% if states('sensor.stato_cavo_colonnina') == 'Scollegato' %} Ricordati di collegare il cavo all'auto.{% endif %}
+        {% endif %}
+
+  ArrestaRicaricaIntent:
+    action:
+      - service: switch.turn_off
+        target:
+          entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+      - service: input_boolean.turn_off
+        target:
+          entity_id:
+            - input_boolean.avvio_ricarica_richiesto
+            - input_boolean.avvio_programmato_attivo
+    speech:
+      type: plain
+      text: "Ricarica arrestata."
+
+  StatoRicaricaIntent:
+    speech:
+      type: plain
+      text: >
+        {% set cavo = states('sensor.stato_cavo_colonnina') %}
+        {% set amp_set = states('input_number.slider_corrente_ricarica') | int(0) %}
+        {% if cavo == 'In carica' %}
+          La wallbox è in carica a {{ states('sensor.corrente_reale_ricarica') }} ampere, potenza {{ states('sensor.potenza_ricarica_kw') }} kilowatt, energia caricata {{ states('sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy') }} kilowattora.
+        {% elif is_state('input_boolean.avvio_programmato_attivo', 'on') %}
+          La ricarica è programmata alle ore {{ states('input_datetime.ora_avvio_ricarica')[:5] }} a {{ amp_set }} ampere. Stato cavo: {{ cavo }}.
+        {% else %}
+          La wallbox non è in carica. Stato cavo: {{ cavo }}. Corrente impostata a {{ amp_set }} ampere.
+        {% endif %}
+
+# Load frontend themes and custom frontend resources
+frontend:
+  themes: !include_dir_merge_named themes
+  extra_module_url:
+    - /local/button-card.js
+    - /local/group-panel-card.js?v=2
+    - /local/citofono-archive-card.js?v=2
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# Dashboard Dedicate nel Menu Laterale
+lovelace:
+  mode: storage
+  dashboards:
+    ricarica-auto:
+      mode: yaml
+      title: Ricarica Auto
+      icon: mdi:ev-station
+      show_in_sidebar: true
+      filename: dashboards/ricarica_auto.yaml
+    fotovoltaico-solare:
+      mode: yaml
+      title: Fotovoltaico
+      icon: mdi:solar-power
+      show_in_sidebar: true
+      filename: dashboards/fotovoltaico.yaml
+    videocitofono-casa:
+      mode: yaml
+      title: Videocitofono
+      icon: mdi:doorbell-video
+      show_in_sidebar: true
+      filename: dashboards/videocitofono.yaml
+
+# Helper di stato per il controllo dell'avvio e autorizzazione
+input_boolean:
+  avvio_ricarica_richiesto:
+    name: "Autorizzazione Ricarica Utente"
+    icon: mdi:power
+    initial: false
+
+  avvio_programmato_attivo:
+    name: "Avvio Programmato Armato"
+    icon: mdi:clock-check
+    initial: false
+
+  gestione_automatica_corrente:
+    name: "Gestione Automatica Corrente"
+    icon: mdi:flash-auto
+
+  fv_avvio_arresto_attivo:
+    name: "Ricarica Fotovoltaico Avvio/Arresto"
+    icon: mdi:solar-power
+
+  fv_solo_solare_attivo:
+    name: "Ricarica Solo da Solare"
+    icon: mdi:white-balance-sunny
+
+  citofono_annunci_attivi:
+    name: "Annunci Alexa Videocitofono"
+    icon: mdi:bullhorn
+    initial: true
+
+  citofono_video_echo_attivo:
+    name: "Video Automatico Echo Show"
+    icon: mdi:monitor-eye
+    initial: true
+
+  citofono_registrazione_attiva:
+    name: "Registrazione Video Movimenti/Campanello"
+    icon: mdi:video-box
+    initial: true
+
+input_text:
+  nome_citofono_alexa:
+    name: "Nome Videocitofono su Alexa"
+    initial: "Videocitofono"
+    icon: mdi:microphone-message
+
+# Selettori e Helper per la gestione Ricarica
+input_select:
+  modalita_avvio_ricarica:
+    name: Modalità di Avvio
+    options:
+      - "Avvio immediato"
+      - "Ora di avvio"
+    initial: "Avvio immediato"
+    icon: mdi:clock-start
+
+  modalita_arresto_ricarica:
+    name: Condizione di Arresto
+    options:
+      - "Arresto al 100% della carica"
+      - "Arresto all'80% della carica"
+      - "Carica [numero kWh]"
+      - "Arresta alle [ora di arresto]"
+    initial: "Arresto al 100% della carica"
+    icon: mdi:battery-charging-80
+
+input_datetime:
+  ora_avvio_ricarica:
+    name: Orario Inizio Ricarica
+    has_date: false
+    has_time: true
+    initial: "23:00"
+    icon: mdi:clock-outline
+
+  ora_arresto_ricarica:
+    name: Orario Spegnimento Ricarica
+    has_date: false
+    has_time: true
+    initial: "07:00"
+    icon: mdi:clock-check-outline
+
+input_number:
+  target_kwh_ricarica:
+    name: Energia da Erogare
+    min: 1
+    max: 50
+    step: 1
+    initial: 10
+    unit_of_measurement: "kWh"
+    icon: mdi:lightning-bolt
+
+  slider_corrente_ricarica:
+    name: Corrente Desiderata
+    min: 10
+    max: 32
+    step: 1
+    initial: 16
+    unit_of_measurement: "A"
+    icon: mdi:gauge
+
+  fv_soglia_avvio_w:
+    name: Potenza Solare Avvio Ricarica
+    min: 500
+    max: 4000
+    step: 500
+    initial: 1500
+    unit_of_measurement: "W"
+    icon: mdi:solar-power
+
+  fv_ampere_avvio:
+    name: Corrente Avvio Fotovoltaico
+    min: 10
+    max: 32
+    step: 1
+    initial: 10
+    unit_of_measurement: "A"
+    icon: mdi:current-ac
+
+  fv_soglia_arresto_w:
+    name: Potenza Solare Arresto Ricarica
+    min: 500
+    max: 4000
+    step: 500
+    initial: 500
+    unit_of_measurement: "W"
+    icon: mdi:weather-cloudy
+
+  fv_soglia_solo_solare_w:
+    name: Potenza Avvio Solo da Solare
+    min: 1000
+    max: 4000
+    step: 500
+    initial: 1500
+    unit_of_measurement: "W"
+    icon: mdi:white-balance-sunny
+
+# Sensori Template per Badge, Stato Pulsante, Corrente Reale, Potenza kW e Tempo
+template:
+  - sensor:
+      - name: "Stato Cavo Colonnina"
+        unique_id: "stato_cavo_colonnina"
+        state: >
+          {% set st = states('sensor.ev_mobility_wouej_7kw_ev_charger_new_status') %}
+          {% if st in ['charging', 'charger_charging'] %}
+            In carica
+          {% elif st in ['plugged_in', 'charger_insert', 'waiting', 'charger_wait', 'paused', 'charger_pause', 'charged', 'charger_end'] %}
+            Collegato
+          {% else %}
+            Scollegato
+          {% endif %}
+        icon: >
+          {% set st = states('sensor.ev_mobility_wouej_7kw_ev_charger_new_status') %}
+          {% if st in ['charging', 'charger_charging'] %}
+            mdi:ev-plug-type2
+          {% elif st in ['plugged_in', 'charger_insert', 'waiting', 'charger_wait', 'paused', 'charger_pause', 'charged', 'charger_end'] %}
+            mdi:power-plug
+          {% else %}
+            mdi:power-plug-off
+          {% endif %}
+
+      - name: "Stato Pulsante Ricarica"
+        unique_id: "stato_pulsante_ricarica"
+        state: >
+          {% set cavo = states('sensor.stato_cavo_colonnina') %}
+          {% if cavo == 'In carica' or is_state('switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch', 'on') %}
+            in_carica
+          {% elif cavo == 'Collegato' %}
+            {% if is_state('input_boolean.avvio_programmato_attivo', 'on') %}
+              programmato_armato
+            {% elif is_state('input_select.modalita_avvio_ricarica', 'Ora di avvio') %}
+              programmato_attesa
+            {% else %}
+              collegato
+            {% endif %}
+          {% else %}
+            scollegato
+          {% endif %}
+        icon: mdi:ev-station
+
+      - name: "Corrente Reale Ricarica"
+        unique_id: "corrente_reale_ricarica"
+        unit_of_measurement: "A"
+        device_class: current
+        state: >
+          {% set cur = states('sensor.ev_mobility_wouej_7kw_ev_charger_new_current') | float(0) %}
+          {% if cur > 40 %}
+            {{ (cur / 10) | round(1) }}
+          {% else %}
+            {{ cur | round(1) }}
+          {% endif %}
+        icon: mdi:current-ac
+
+      - name: "Tempo Trascorso Ricarica"
+        unique_id: "tempo_trascorso_ricarica"
+        state: >
+          {% if is_state('switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch', 'on') %}
+            {% set last = states.switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch.last_changed %}
+            {% if last is not none %}
+              {% set duration = (as_timestamp(now()) - as_timestamp(last)) | int %}
+              {% set h = duration // 3600 %}
+              {% set m = (duration % 3600) // 60 %}
+              {{ "%02d h : %02d m" | format(h, m) }}
+            {% else %}
+              00 h : 00 m
+            {% endif %}
+          {% else %}
+            00 h : 00 m
+          {% endif %}
+        icon: mdi:timer-outline
+
+      - name: "Potenza Ricarica kW"
+        unique_id: "potenza_ricarica_kw"
+        unit_of_measurement: "kW"
+        device_class: power
+        state: >
+          {% if is_state('sensor.stato_cavo_colonnina', 'In carica') or is_state('switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch', 'on') %}
+            {% set v = states('sensor.ev_mobility_wouej_7kw_ev_charger_new_voltage') | float(0) %}
+            {% set a = states('sensor.corrente_reale_ricarica') | float(0) %}
+            {{ ((v * a) / 1000) | round(2) }}
+          {% else %}
+            0.0
+          {% endif %}
+        icon: mdi:flash
+
+  - binary_sensor:
+      - name: "Allarme Sovratensione Fotovoltaico"
+        unique_id: "sunnyboy_sovratensione_250v"
+        device_class: problem
+        state: >
+          {{ (states('sensor.sunnyboy_tensione_rete_ac') | float(0)) >= 250 }}
+        icon: >
+          {% if (states('sensor.sunnyboy_tensione_rete_ac') | float(0)) >= 250 %}
+            mdi:flash-alert
+          {% else %}
+            mdi:check-network-outline
+          {% endif %}
+
+# Sensori Fotovoltaico SMA Sunny Boy 3600TL-21 (via SBFspot + MQTT)
+mqtt:
+  sensor:
+    - name: "Potenza Solare"
+      default_entity_id: sensor.sunnyboy_potenza_solare
+      unique_id: "sunnyboy_2130120314_pactot"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.PACTot | float(0) | round(0) }}"
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:solar-power
+      device: &sunnyboy_device
+        identifiers:
+          - "sma_2130120314"
+        name: "SMA Sunny Boy 3600TL-21"
+        manufacturer: "SMA Solar Technology"
+        model: "SB 3600TL-21"
+        sw_version: "02.54.02.R"
+
+    - name: "Energia Oggi"
+      default_entity_id: sensor.sunnyboy_energia_oggi
+      unique_id: "sunnyboy_2130120314_etoday"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.EToday | float(0) | round(2) }}"
+      unit_of_measurement: "kWh"
+      device_class: energy
+      state_class: total_increasing
+      icon: mdi:solar-panel
+      device: *sunnyboy_device
+
+    - name: "Energia Totale"
+      default_entity_id: sensor.sunnyboy_energia_totale
+      unique_id: "sunnyboy_2130120314_etotal"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.ETotal | float(0) | round(2) }}"
+      unit_of_measurement: "kWh"
+      device_class: energy
+      state_class: total_increasing
+      icon: mdi:counter
+      device: *sunnyboy_device
+
+    - name: "Tensione Rete AC"
+      default_entity_id: sensor.sunnyboy_tensione_rete_ac
+      unique_id: "sunnyboy_2130120314_uac1"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.UAC1 | float(0) | round(1) }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Corrente AC"
+      default_entity_id: sensor.sunnyboy_corrente_ac
+      unique_id: "sunnyboy_2130120314_iac1"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.IAC1 | float(0) | round(2) }}"
+      unit_of_measurement: "A"
+      device_class: current
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Frequenza Rete"
+      default_entity_id: sensor.sunnyboy_frequenza_rete
+      unique_id: "sunnyboy_2130120314_gridfreq"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.GridFreq | float(0) | round(2) }}"
+      unit_of_measurement: "Hz"
+      device_class: frequency
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Stringa 1 Potenza"
+      default_entity_id: sensor.sunnyboy_stringa_1_potenza
+      unique_id: "sunnyboy_2130120314_pdc1"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.PDC1 | float(0) | round(0) }}"
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:solar-power-variant
+      device: *sunnyboy_device
+
+    - name: "Stringa 1 Tensione"
+      default_entity_id: sensor.sunnyboy_stringa_1_tensione
+      unique_id: "sunnyboy_2130120314_udc1"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.UDC1 | float(0) | round(1) }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Stringa 1 Corrente"
+      default_entity_id: sensor.sunnyboy_stringa_1_corrente
+      unique_id: "sunnyboy_2130120314_idc1"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.IDC1 | float(0) | round(2) }}"
+      unit_of_measurement: "A"
+      device_class: current
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Stringa 2 Potenza"
+      default_entity_id: sensor.sunnyboy_stringa_2_potenza
+      unique_id: "sunnyboy_2130120314_pdc2"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.PDC2 | float(0) | round(0) }}"
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:solar-power-variant
+      device: *sunnyboy_device
+
+    - name: "Stringa 2 Tensione"
+      default_entity_id: sensor.sunnyboy_stringa_2_tensione
+      unique_id: "sunnyboy_2130120314_udc2"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.UDC2 | float(0) | round(1) }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Stringa 2 Corrente"
+      default_entity_id: sensor.sunnyboy_stringa_2_corrente
+      unique_id: "sunnyboy_2130120314_idc2"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.IDC2 | float(0) | round(2) }}"
+      unit_of_measurement: "A"
+      device_class: current
+      state_class: measurement
+      device: *sunnyboy_device
+
+    - name: "Stato"
+      default_entity_id: sensor.sunnyboy_stato
+      unique_id: "sunnyboy_2130120314_status"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.InvStatus }}"
+      icon: mdi:check-circle-outline
+      device: *sunnyboy_device
+
+    - name: "Segnale Bluetooth"
+      default_entity_id: sensor.sunnyboy_segnale_bluetooth
+      unique_id: "sunnyboy_2130120314_btsignal"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.BTSignal | float(0) | round(0) }}"
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:bluetooth
+      device: *sunnyboy_device
+
+    - name: "Ultimo Aggiornamento"
+      default_entity_id: sensor.sunnyboy_ultimo_aggiornamento
+      unique_id: "sunnyboy_2130120314_timestamp"
+      state_topic: "sbfspot/sunnyboy"
+      value_template: "{{ value_json.Timestamp }}"
+      icon: mdi:clock-outline
+      device: *sunnyboy_device
+
+    - name: "Controllo Archivio"
+      default_entity_id: sensor.sunnyboy_controllo_archivio
+      unique_id: "sunnyboy_2130120314_backfill_status"
+      state_topic: "sbfspot/backfill_status"
+      icon: mdi:database-check
+      device: *sunnyboy_device
+
+    - name: "Intervallo Lettura"
+      default_entity_id: sensor.sunnyboy_intervallo_lettura
+      unique_id: "sunnyboy_2130120314_poll_interval"
+      state_topic: "sbfspot/poll_interval"
+      icon: mdi:timer-cog-outline
+      device: *sunnyboy_device
+
+    - name: "Storico Gestione Corrente"
+      default_entity_id: sensor.storico_gestione_corrente
+      unique_id: "wallbox_storico_gestione_corrente"
+      state_topic: "wallbox/manager/current_history"
+      value_template: "{{ value_json.count | int(0) }}"
+      json_attributes_topic: "wallbox/manager/current_history"
+      icon: mdi:history
+
+    - name: "Storico Solo da Solare"
+      default_entity_id: sensor.storico_solo_solare
+      unique_id: "wallbox_storico_solo_solare"
+      state_topic: "wallbox/manager/solar_history"
+      value_template: "{{ value_json.count | int(0) }}"
+      json_attributes_topic: "wallbox/manager/solar_history"
+      icon: mdi:solar-panel-large
+
+    - name: "Archivio Videocitofono"
+      default_entity_id: sensor.archivio_videocitofono
+      unique_id: "citofono_archivio_registrazioni"
+      state_topic: "citofono/manager/status"
+      value_template: "{{ value_json.count | int(0) }}"
+      json_attributes_topic: "citofono/manager/status"
+      icon: mdi:filmstrip-box-multiple
+
+  button:
+    - name: "Sincronizza storico"
+      default_entity_id: button.sunnyboy_sincronizza_storico
+      unique_id: "sunnyboy_2130120314_sync_button"
+      command_topic: "sbfspot/command/sync"
+      payload_press: "SYNC"
+      icon: mdi:database-sync
+      device: *sunnyboy_device
+
+    - name: "Cancella storico Gestione Corrente"
+      default_entity_id: button.cancella_storico_corrente
+      unique_id: "wallbox_clear_current_history"
+      command_topic: "wallbox/manager/command"
+      payload_press: "CLEAR_CURRENT"
+      icon: mdi:delete-sweep
+
+    - name: "Cancella storico Solo da Solare"
+      default_entity_id: button.cancella_storico_solare
+      unique_id: "wallbox_clear_solar_history"
+      command_topic: "wallbox/manager/command"
+      payload_press: "CLEAR_SOLAR"
+      icon: mdi:delete-sweep
+
+    - name: "Cancella Archivio Videocitofono"
+      default_entity_id: button.cancella_archivio_citofono
+      unique_id: "citofono_clear_all_archive"
+      command_topic: "citofono/manager/command"
+      payload_press: "CLEAR_ALL"
+      icon: mdi:delete-sweep
+
+    - name: "Test Movimento Videocitofono"
+      default_entity_id: button.test_movimento_citofono
+      unique_id: "citofono_test_motion"
+      command_topic: "citofono/manager/command"
+      payload_press: "TEST_MOTION"
+      icon: mdi:motion-sensor
+
+    - name: "Test Campanello Videocitofono"
+      default_entity_id: button.test_campanello_citofono
+      unique_id: "citofono_test_ring"
+      command_topic: "citofono/manager/command"
+      payload_press: "TEST_RING"
+      icon: mdi:bell-ring

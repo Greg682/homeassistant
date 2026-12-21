@@ -1,0 +1,15 @@
+[Unit]
+Description=Videocitofono TMEZON Manager (Annunci, Echo Show e Archivio Video)
+After=network-online.target mosquitto.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/homeassistant/citofono_manager.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
