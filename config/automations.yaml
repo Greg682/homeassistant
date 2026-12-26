@@ -134,3 +134,165 @@
       data:
         value: "{{ [states('input_number.slider_corrente_ricarica') | int, 10] | max }}"
   mode: restart
+
+# 8. ARRESTO AUTOMATICO ALL'80% BATTERIA CITROEN e-C4 (STELLANTIS)
+- id: scheduled_charging_stop_80_percent
+  alias: "Automazione: Arresto Ricarica all'80% Batteria ë-C4"
+  description: "Ferma la wallbox automaticamente quando la batteria reale della Citroën ë-C4 raggiunge almeno l'80%"
+  trigger:
+    - platform: state
+      entity_id: sensor.ev_mobility_vr7bczkxcme040980_batteria
+    - platform: state
+      entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+      to: "on"
+      for:
+        seconds: 15
+  condition:
+    - condition: state
+      entity_id: input_select.modalita_arresto_ricarica
+      state: "Arresto all'80% della carica"
+    - condition: state
+      entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+      state: "on"
+    - condition: template
+      value_template: >
+        {% set b = states('sensor.ev_mobility_vr7bczkxcme040980_batteria') %}
+        {{ b not in ['unknown', 'unavailable', 'none', ''] and (b | float(0)) >= 80 }}
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.ev_mobility_wouej_7kw_ev_charger_new_charging_switch
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.avvio_ricarica_richiesto
+    - if:
+        - condition: time
+          after: "08:00:00"
+          before: "22:00:00"
+      then:
+        - service: script.annuncio_alexa_wallbox
+          data:
+            messaggio: "Ricarica arrestata automaticamente: la batteria della Citroën ha raggiunto l'80 percento."
+  mode: single
+
+# 9. RESET GIORNALIERO FLAG ROUTINE MATTINA LAVORO
+- id: reset_routine_mattina_lavoro
+  alias: "Reset: Flag Routine Mattina Lavoro"
+  trigger:
+    - platform: time
+      at: "00:05:00"
+  action:
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.routine_mattina_eseguita_oggi
+  mode: single
+
+# 10. ROUTINE MATTINA LAVORO (05:45-06:20 LUN-VEN, STACCO GREGPHONE)
+- id: routine_mattina_lavoro_c4_caffe
+  alias: "Automazione: Mattina Lavoro (Caffè + Preclima ë-C4 < 8°C)"
+  description: "Allo stacco di GregPhone dalla carica (05:45-06:20 Lun-Ven, a casa): accende macchina caffè, avvia preclima ë-C4 se < 8°C, avvisa su Pallade e spegne caffè dopo 40 min"
+  trigger:
+    - platform: state
+      entity_id: sensor.gregphone_battery_state
+      from:
+        - "charging"
+        - "full"
+      to: "discharging"
+  condition:
+    - condition: state
+      entity_id: input_boolean.routine_mattina_lavoro
+      state: "on"
+    - condition: state
+      entity_id: input_boolean.routine_mattina_eseguita_oggi
+      state: "off"
+    - condition: state
+      entity_id: device_tracker.gregphone
+      state: "home"
+    - condition: time
+      after: "05:45:00"
+      before: "06:20:00"
+      weekday:
+        - mon
+        - tue
+        - wed
+        - thu
+        - fri
+  action:
+    - service: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.routine_mattina_eseguita_oggi
+    # 1. Accende subito la presa smart Macchina del caffè
+    - service: switch.turn_on
+      target:
+        entity_id: switch.cucina_macchina_del_caffe
+      continue_on_error: true
+    # 2. Risveglia la Citroën e-C4 per avere dati freschi
+    - service: button.press
+      target:
+        entity_id: button.ev_mobility_vr7bczkxcme040980_svegliati
+      continue_on_error: true
+    - delay:
+        seconds: 15
+    # 3. Calcola temperatura esterna (meteo locale Casa, fallback sensore auto) e idoneità preclima
+    - variables:
+        temp_meteo: "{{ state_attr('weather.casa', 'temperature') }}"
+        temp_auto: "{{ states('sensor.ev_mobility_vr7bczkxcme040980_temperatura') }}"
+        temp_ext: >
+          {% if temp_meteo is not none and (temp_meteo | string) not in ['unknown', 'unavailable', 'none', ''] %}
+            {{ temp_meteo | float(20) }}
+          {% elif temp_auto not in ['unknown', 'unavailable', 'none', ''] %}
+            {{ temp_auto | float(20) }}
+          {% else %}
+            20
+          {% endif %}
+        bat_pct: "{{ states('sensor.ev_mobility_vr7bczkxcme040980_batteria') | float(0) }}"
+        cavo_att: "{{ states('sensor.stato_cavo_colonnina') != 'Scollegato' }}"
+        auto_spenta: "{{ not is_state('binary_sensor.ev_mobility_vr7bczkxcme040980_motore', 'on') }}"
+        avvia_clima: "{{ (temp_ext | float(20)) < 8.0 and auto_spenta and ((bat_pct | float(0)) >= 50 or cavo_att) }}"
+        frase_pallade: >
+          {% set t_str = (temp_ext | float(0) | round(1) | string).replace('.', ',') %}
+          {% if avvia_clima %}
+            Buongiorno! La macchina del caffè è accesa. Fuori ci sono {{ t_str }} gradi, ho già avviato il riscaldamento della Citroën.
+          {% elif (temp_ext | float(20)) < 8.0 %}
+            Buongiorno! La macchina del caffè è accesa. Fuori ci sono {{ t_str }} gradi, ma la batteria della Citroën è al {{ bat_pct | int }} percento quindi non ho potuto avviare il riscaldamento.
+          {% else %}
+            Buongiorno! La macchina del caffè è accesa. Fuori ci sono {{ t_str }} gradi, riscaldamento auto non necessario.
+          {% endif %}
+    - if:
+        - condition: template
+          value_template: "{{ avvia_clima }}"
+      then:
+        - service: button.press
+          target:
+            entity_id: button.ev_mobility_vr7bczkxcme040980_start_precondizionamento
+          continue_on_error: true
+    # 4. Notifica push silenziosa su GregPhone
+    - action: notify.send_message
+      target:
+        entity_id: notify.gregphone
+      data:
+        title: "Routine Mattina Lavoro"
+        message: "{{ frase_pallade }}"
+      continue_on_error: true
+    # 5. Attende interazione vocale con Pallade oppure 12 minuti (arrivo in cucina), poi parla solo su Pallade
+    - wait_for_trigger:
+        - platform: state
+          entity_id: event.cucina_pallade_voce
+      timeout:
+        minutes: 12
+    - delay:
+        seconds: 4
+    - action: notify.send_message
+      target:
+        entity_id: notify.cucina_pallade_parla
+      data:
+        message: "{{ frase_pallade }}"
+      continue_on_error: true
+    # 6. Spegnimento automatico di sicurezza della Macchina del caffè dopo altri 28 minuti (~40 min totali)
+    - delay:
+        minutes: 28
+    - service: switch.turn_off
+      target:
+        entity_id: switch.cucina_macchina_del_caffe
+      continue_on_error: true
+  mode: single

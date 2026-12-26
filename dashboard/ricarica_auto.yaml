@@ -4,32 +4,58 @@ views:
     path: ricarica
     icon: mdi:ev-station
     cards:
-      # 1. TESTATA CON BADGE STATO CAVO (Rettangolo Arrotondato in alto a destra)
-      - type: markdown
-        content: >
-          {% set st = states('sensor.stato_cavo_colonnina') %}
-          {% if st == 'In carica' %}
-            {% set bg_col = '#2e7d32' %}
-            {% set txt = 'IN CARICA' %}
-            {% set icon = '⚡' %}
-          {% elif st == 'Collegato' %}
-            {% set bg_col = '#f57c00' %}
-            {% set txt = 'COLLEGATO' %}
-            {% set icon = '🔌' %}
-          {% else %}
-            {% set bg_col = '#d32f2f' %}
-            {% set txt = 'SCOLLEGATO' %}
-            {% set icon = '✕' %}
-          {% endif %}
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 6px;">
-            <div style="font-size: 1.3rem; font-weight: 700; color: var(--primary-text-color);">
-              🚗 Wallbox 7kW
-            </div>
-            <div style="background-color: {{ bg_col }}; color: #ffffff; padding: 7px 18px; border-radius: 18px; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.6px; box-shadow: 0 3px 8px rgba(0,0,0,0.25); display: flex; align-items: center; gap: 6px;">
-              <span>{{ icon }}</span>
-              <span>{{ txt }}</span>
-            </div>
-          </div>
+      # 1. TESTATA CON BADGE STATO CAVO E BATTERIA CITROEN e-C4 (UNA SOLA RIGA)
+      - type: custom:button-card
+        entity: sensor.stato_cavo_colonnina
+        show_icon: false
+        show_name: false
+        show_state: false
+        tap_action:
+          action: none
+        triggers_update:
+          - sensor.stato_cavo_colonnina
+          - sensor.ev_mobility_vr7bczkxcme040980_batteria
+          - sensor.ev_mobility_vr7bczkxcme040980_autonomia
+        styles:
+          card:
+            - padding: 10px 14px
+            - border-radius: 14px
+            - cursor: default
+          grid:
+            - grid-template-areas: '"titolo badges"'
+            - grid-template-columns: auto 1fr
+            - align-items: center
+            - gap: 8px
+          custom_fields:
+            titolo:
+              - justify-self: start
+              - font-size: 1.08rem
+              - font-weight: 700
+              - color: var(--primary-text-color)
+              - white-space: nowrap
+            badges:
+              - justify-self: end
+              - white-space: nowrap
+        custom_fields:
+          titolo: "🚗 Wallbox 7kW"
+          badges: >
+            [[[
+              const st = states['sensor.stato_cavo_colonnina'] ? states['sensor.stato_cavo_colonnina'].state : 'Scollegato';
+              let bg = '#d32f2f', txt = 'SCOLLEGATO', ico = '✕';
+              if (st === 'In carica') { bg = '#2e7d32'; txt = 'IN CARICA'; ico = '⚡'; }
+              else if (st === 'Collegato') { bg = '#f57c00'; txt = 'COLLEGATO'; ico = '🔌'; }
+              const batObj = states['sensor.ev_mobility_vr7bczkxcme040980_batteria'];
+              const kmObj = states['sensor.ev_mobility_vr7bczkxcme040980_autonomia'];
+              let batHtml = '';
+              if (batObj && !['unknown','unavailable','none',''].includes(batObj.state)) {
+                const b = Math.round(parseFloat(batObj.state));
+                const k = kmObj && !isNaN(parseFloat(kmObj.state)) ? Math.round(parseFloat(kmObj.state)) : 0;
+                const bCol = b >= 50 ? '#2e7d32' : (b >= 25 ? '#f57c00' : '#d32f2f');
+                batHtml = `<span style="background:${bCol};color:#fff;padding:5px 10px;border-radius:16px;font-weight:700;font-size:0.80rem;box-shadow:0 2px 6px rgba(0,0,0,0.2);">🔋 ${b}% · ${k} km</span>`;
+              }
+              const cavoHtml = `<span style="background:${bg};color:#fff;padding:5px 11px;border-radius:16px;font-weight:700;font-size:0.80rem;letter-spacing:0.4px;box-shadow:0 2px 6px rgba(0,0,0,0.25);">${ico} ${txt}</span>`;
+              return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;">${batHtml}${cavoHtml}</div>`;
+            ]]]
 
       # 2. GRANDE PULSANTE CENTRALE CON LA GRANDE ICONA DELLA COLONNINA
       - type: custom:button-card
@@ -145,6 +171,141 @@ views:
                 - color: "#D23606"
               label:
                 - color: "#D23606"
+
+      # 2B. STATO BATTERIA CITROEN e-C4 (STELLANTIS VEHICLES — CON BARRA GRAFICA)
+      - type: custom:button-card
+        entity: sensor.ev_mobility_vr7bczkxcme040980_batteria
+        show_icon: false
+        show_name: false
+        show_state: false
+        tap_action:
+          action: more-info
+        triggers_update:
+          - sensor.ev_mobility_vr7bczkxcme040980_batteria
+          - sensor.ev_mobility_vr7bczkxcme040980_autonomia
+          - sensor.ev_mobility_vr7bczkxcme040980_batteria_residua
+          - sensor.ev_mobility_vr7bczkxcme040980_soh_resistenza_batteria
+          - sensor.ev_mobility_vr7bczkxcme040980_batteria_di_servizio
+          - sensor.ev_mobility_vr7bczkxcme040980_velocita_ricarica_batteria
+          - sensor.ev_mobility_vr7bczkxcme040980_fine_ricarica_batteria
+        styles:
+          card:
+            - padding: 14px 16px
+            - border-radius: 14px
+          grid:
+            - grid-template-areas: '"body"'
+            - grid-template-columns: 1fr
+          custom_fields:
+            body:
+              - width: 100%
+              - text-align: left
+        custom_fields:
+          body: >
+            [[[
+              const batObj = states['sensor.ev_mobility_vr7bczkxcme040980_batteria'];
+              if (!batObj || ['unknown','unavailable','none',''].includes(batObj.state)) {
+                return '<div style="color:var(--secondary-text-color);font-size:0.9rem;">🔋 Citroën ë-C4 — dati batteria temporaneamente non disponibili.</div>';
+              }
+              const bat = Math.round(parseFloat(batObj.state));
+              const pct = Math.max(0, Math.min(100, bat));
+              const barCol = bat >= 50 ? '#2e7d32' : (bat >= 25 ? '#f57c00' : '#d32f2f');
+              const getNum = (id, dec) => {
+                const o = states[id];
+                if (!o || isNaN(parseFloat(o.state))) return '—';
+                return parseFloat(o.state).toFixed(dec).replace('.', ',');
+              };
+              const km = getNum('sensor.ev_mobility_vr7bczkxcme040980_autonomia', 0);
+              const kwh = getNum('sensor.ev_mobility_vr7bczkxcme040980_batteria_residua', 1);
+              const soh = getNum('sensor.ev_mobility_vr7bczkxcme040980_soh_resistenza_batteria', 0);
+              const b12 = getNum('sensor.ev_mobility_vr7bczkxcme040980_batteria_di_servizio', 0);
+              const rateObj = states['sensor.ev_mobility_vr7bczkxcme040980_velocita_ricarica_batteria'];
+              const rate = rateObj && !isNaN(parseFloat(rateObj.state)) ? Math.round(parseFloat(rateObj.state)) : 0;
+              const fineObj = states['sensor.ev_mobility_vr7bczkxcme040980_fine_ricarica_batteria'];
+              const fine = fineObj && !['unknown','unavailable','none',''].includes(fineObj.state) ? fineObj.state : '';
+              let extra = '';
+              if (rate > 0) extra += `<span>⏱️ Velocità: <strong style="color:var(--primary-text-color);">${rate} km/h</strong></span>`;
+              if (fine) extra += `<span>🏁 Fine: <strong style="color:var(--primary-text-color);">${fine}</strong></span>`;
+              return `
+                <div style="width:100%;">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">
+                    <span style="font-size:1.05rem;font-weight:700;color:var(--primary-text-color);">🔋 Citroën ë-C4 — Batteria</span>
+                    <span style="font-size:1.45rem;font-weight:800;color:${barCol};">${bat}%</span>
+                  </div>
+                  <div style="position:relative;width:100%;height:14px;border-radius:999px;background:rgba(128,128,128,0.20);overflow:hidden;margin-bottom:10px;">
+                    <div style="width:${pct}%;height:100%;background:${barCol};border-radius:999px;"></div>
+                    <div title="Soglia 80%" style="position:absolute;left:80%;top:0;bottom:0;width:2px;background:rgba(255,255,255,0.9);"></div>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;font-size:0.86rem;color:var(--secondary-text-color);">
+                    <span>🛣️ Autonomia: <strong style="color:var(--primary-text-color);">${km} km</strong></span>
+                    <span>🔋 Residua: <strong style="color:var(--primary-text-color);">${kwh} kWh</strong></span>
+                    <span>💚 SOH: <strong style="color:var(--primary-text-color);">${soh}%</strong></span>
+                    <span>⚡ 12V: <strong style="color:var(--primary-text-color);">${b12}%</strong></span>
+                    ${extra}
+                  </div>
+                </div>`;
+            ]]]
+
+      # 2C. COMANDI RAPIDI CITROEN e-C4 (PRECLIMATIZZAZIONE, RISVEGLIO E ROUTINE MATTINA)
+      - type: vertical-stack
+        cards:
+          - type: horizontal-stack
+            cards:
+              - type: custom:button-card
+                entity: binary_sensor.ev_mobility_vr7bczkxcme040980_precondizionamento
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: script.toggle_precondizionamento_c4
+                styles:
+                  card:
+                    - height: 54px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 0.98rem
+                state:
+                  - value: "off"
+                    name: "❄️ Preclimatizza Auto"
+                    styles:
+                      card:
+                        - background-color: "#e0e0e0"
+                        - color: "#333333"
+                        - border: "1px solid #bdbdbd"
+                  - value: "on"
+                    name: "🔥 Clima Attivo (Ferma)"
+                    styles:
+                      card:
+                        - background-color: "#e65100"
+                        - color: "#ffffff"
+                        - border: "1px solid #bf360c"
+                        - box-shadow: "0 4px 12px rgba(230,81,0,0.35)"
+
+              - type: custom:button-card
+                entity: button.ev_mobility_vr7bczkxcme040980_svegliati
+                name: "🔄 Aggiorna Auto"
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: button.press
+                  service_data:
+                    entity_id: button.ev_mobility_vr7bczkxcme040980_svegliati
+                styles:
+                  card:
+                    - height: 54px
+                    - border-radius: 14px
+                    - font-weight: 700
+                    - font-size: 0.98rem
+                    - background-color: "rgba(25,118,210,0.10)"
+                    - border: "1px solid rgba(25,118,210,0.35)"
+                    - color: "#1565c0"
+
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_boolean.routine_mattina_lavoro
+                name: "Routine Mattina Lavoro (05:45–06:20 Lun–Ven)"
+                secondary_info: last-changed
 
       # 3. PANNELLO UNICO: REGOLAZIONE CORRENTE DI CARICA + GESTIONE AUTOMATICA CORRENTE
       - type: custom:group-panel-card

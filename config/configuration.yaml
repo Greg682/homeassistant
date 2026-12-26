@@ -175,12 +175,15 @@ intent_script:
       text: >
         {% set cavo = states('sensor.stato_cavo_colonnina') %}
         {% set amp_set = states('input_number.slider_corrente_ricarica') | int(0) %}
+        {% set bat_raw = states('sensor.ev_mobility_vr7bczkxcme040980_batteria') %}
+        {% set bat_ok = bat_raw not in ['unknown', 'unavailable', 'none', ''] %}
+        {% set bat_txt = ' Batteria della Citroen al ' ~ (bat_raw | float(0) | round(0) | int) ~ ' percento, autonomia ' ~ (states('sensor.ev_mobility_vr7bczkxcme040980_autonomia') | float(0) | round(0) | int) ~ ' chilometri.' if bat_ok else '' %}
         {% if cavo == 'In carica' %}
-          La wallbox è in carica a {{ states('sensor.corrente_reale_ricarica') }} ampere, potenza {{ states('sensor.potenza_ricarica_kw') }} kilowatt, energia caricata {{ states('sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy') }} kilowattora.
+          La wallbox è in carica a {{ states('sensor.corrente_reale_ricarica') }} ampere, potenza {{ states('sensor.potenza_ricarica_kw') }} kilowatt, energia caricata {{ states('sensor.ev_mobility_wouej_7kw_ev_charger_new_session_energy') }} kilowattora.{{ bat_txt }}
         {% elif is_state('input_boolean.avvio_programmato_attivo', 'on') %}
-          La ricarica è programmata alle ore {{ states('input_datetime.ora_avvio_ricarica')[:5] }} a {{ amp_set }} ampere. Stato cavo: {{ cavo }}.
+          La ricarica è programmata alle ore {{ states('input_datetime.ora_avvio_ricarica')[:5] }} a {{ amp_set }} ampere. Stato cavo: {{ cavo }}.{{ bat_txt }}
         {% else %}
-          La wallbox non è in carica. Stato cavo: {{ cavo }}. Corrente impostata a {{ amp_set }} ampere.
+          La wallbox non è in carica. Stato cavo: {{ cavo }}. Corrente impostata a {{ amp_set }} ampere.{{ bat_txt }}
         {% endif %}
 
 # Load frontend themes and custom frontend resources
@@ -257,6 +260,16 @@ input_boolean:
     name: "Registrazione Video Movimenti/Campanello"
     icon: mdi:video-box
     initial: true
+
+  routine_mattina_lavoro:
+    name: "Routine Mattina Lavoro (05:45–06:20)"
+    icon: mdi:coffee-maker-outline
+    initial: true
+
+  routine_mattina_eseguita_oggi:
+    name: "Routine Mattina già Eseguita Oggi"
+    icon: mdi:check-circle-outline
+    initial: false
 
 input_text:
   nome_citofono_alexa:

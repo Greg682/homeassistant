@@ -121,3 +121,21 @@ mostra_citofono_echo_show:
         text_command: "mostra {{ cam_name }}"
       continue_on_error: true
   mode: single
+
+# Toggle Preclimatizzazione Citroën e-C4 dalla plancia Ricarica Auto
+toggle_precondizionamento_c4:
+  alias: "Toggle Preclimatizzazione Citroën ë-C4"
+  sequence:
+    - if:
+        - condition: state
+          entity_id: binary_sensor.ev_mobility_vr7bczkxcme040980_precondizionamento
+          state: "on"
+      then:
+        - service: button.press
+          target:
+            entity_id: button.ev_mobility_vr7bczkxcme040980_stop_precondizionamento
+      else:
+        - service: button.press
+          target:
+            entity_id: button.ev_mobility_vr7bczkxcme040980_start_precondizionamento
+  mode: single
