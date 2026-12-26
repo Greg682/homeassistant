@@ -190,6 +190,7 @@ frontend:
     - /local/button-card.js
     - /local/group-panel-card.js?v=2
     - /local/citofono-archive-card.js?v=2
+    - /local/fotovoltaico-daily-table-card.js?v=1
 
 automation: !include automations.yaml
 script: !include scripts.yaml

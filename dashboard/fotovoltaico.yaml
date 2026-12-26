@@ -149,7 +149,13 @@ views:
           - entity: sensor.sunnyboy_energia_totale
             name: kWh/mese
 
-      # 4. INTEGRITA ARCHIVIO & RECUPERO DATI
+      # 4. TABELLA PRODUZIONE GIORNALIERA PER MESE (NAVIGABILE CON FRECCE ◀ / ▶)
+      - type: custom:fotovoltaico-daily-table-card
+        entity: sensor.sunnyboy_energia_totale
+        today_entity: sensor.sunnyboy_energia_oggi
+        title: Tabella Produzione Giornaliera
+
+      # 5. INTEGRITA ARCHIVIO & RECUPERO DATI
       - type: entities
         title: Integrità Archivio & Recupero Dati
         show_header_toggle: false
