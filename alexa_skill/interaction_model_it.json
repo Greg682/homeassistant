@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "ricarica auto",
+      "invocationName": "mia citroen",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",
