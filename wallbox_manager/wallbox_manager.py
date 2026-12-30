@@ -6,11 +6,14 @@ Gestisce in modo deterministico e persistente:
    - Aumento: tensione > 225 V stabile >= 3 min -> +1 A (max +3 A da iniziale, max 24 A).
    - Riduzione: corrente iniziale > 12 A e tensione < 200 V -> -1 A fino a 10 A.
    - Recupero: +1 A ogni 3 min se risale >= +5 V; ripristino a corrente iniziale se >= 220 V.
-   - Arresto emergenza: < 190 V a 10 A -> stop immediato + annuncio Alexa + email.
-   - Riavvio automatico: dopo 7 min di attesa + tensione a vuoto >= 220 V stabile >= 3 min
-     (se cavo mai staccato e nessuna interazione manuale) -> riparte da 10 A e risale gradualmente.
-   - Annunci Alexa (tutti i dispositivi via script.annuncio_alexa_wallbox) + Email Gmail
-     (max 1 notifica ogni 5 minuti per incrementi/riduzioni; immediata su emergenza/riavvio).
+   - Arresto emergenza: < 190 V a 10 A -> stop immediato + notifica.
+   - Riavvio automatico: dopo 15 min di attesa (con tensione a vuoto >= 200 V stabile >= 30 s,
+     se cavo mai staccato e nessuna interazione manuale) -> riparte da 10 A e risale gradualmente.
+   - Fascia diurna (08:00-22:00): Annunci Alexa (tutti i dispositivi via script.annuncio_alexa_wallbox)
+     + Email Gmail (max 1 notifica ogni 5 minuti per incrementi/riduzioni; immediata su emergenza/riavvio).
+   - Fascia notturna silenziosa (22:00-08:00): nessun annuncio Alexa; invia solo 1 Email alla prima
+     modifica della sessione e 1 Email finale di riepilogo al termine della ricarica con il report
+     completo di tutti gli eventi verificatisi (incluse emergenze, riavvii da 10 A e risalite).
    - Storico persistente JSON (ultime 2 modifiche + tabella completa) con pulsante Cancella.
 
 2. Ricarica con Fotovoltaico (attiva solo a cavo collegato):
@@ -52,6 +55,10 @@ TOPIC_CMD = "wallbox/manager/command"
 MAIL_TO_DEFAULT = "grangelino@gmail.com"
 MAIL_FROM_NAME = "Home Assistant"
 MAIL_SUBJECT = "Gestione corrente di ricarica"
+MAIL_SUBJECT_REPORT = "Gestione corrente di ricarica - Riepilogo finale"
+
+QUIET_START_HOUR = 22         # Inizio fascia notturna silenziosa (22:00)
+QUIET_END_HOUR = 8            # Fine fascia notturna silenziosa (08:00)
 
 # Entita Home Assistant
 ENT_CAVO = "sensor.stato_cavo_colonnina"
@@ -89,9 +96,9 @@ MIN_AMP = 10                  # minimo fisico stabile WOUEJ + e-C4
 
 EMERG_VOLTAGE_THRESHOLD = 190.0
 EMERG_STABLE_SEC = 15
-RESUME_WAIT_SEC = 420         # 7 minuti di attesa dopo arresto < 190 V
-RESUME_VOLTAGE_THRESHOLD = 220.0
-RESUME_STABLE_SEC = 180       # 3 minuti >= 220 V stabili
+RESUME_WAIT_SEC = 900         # 15 minuti di attesa dopo arresto < 190 V
+RESUME_VOLTAGE_THRESHOLD = 200.0
+RESUME_STABLE_SEC = 30        # 30 s stabili >= 200 V prima di riprovare da 10 A
 
 RECOV_RISE_DELTA_V = 5.0      # +5 V per +1 A di recupero
 RECOV_FULL_VOLTAGE = 220.0    # >= 220 V -> ripristina iniziale
@@ -156,6 +163,11 @@ def now_str(fmt="%d/%m/%Y %H:%M"):
     return datetime.now(TZ).strftime(fmt)
 
 
+def is_night_quiet_hours(dt=None):
+    h = (dt or datetime.now(TZ)).hour
+    return h >= QUIET_START_HOUR or h < QUIET_END_HOUR
+
+
 class WallboxManager:
     def __init__(self):
         self.running = True
@@ -177,6 +189,7 @@ class WallboxManager:
         self.init_voltage = float(rt.get("init_voltage", 230.0))
         self.expected_amp = rt.get("expected_amp", None)
         self.last_daemon_action_ts = 0.0
+        self.last_start_cmd_ts = 0.0
         self.low_voltage_active = bool(rt.get("low_voltage_active", False))
         self.gradual_resume = bool(rt.get("gradual_resume", False))
         self.voltage_at_drop = float(rt.get("voltage_at_drop", 200.0))
@@ -186,6 +199,10 @@ class WallboxManager:
         self.last_inc_ts = float(rt.get("last_inc_ts", 0.0))
         self.last_dec_ts = float(rt.get("last_dec_ts", 0.0))
         self.last_notify_ts = float(rt.get("last_notify_ts", 0.0))
+        self.session_start_str = str(rt.get("session_start_str", ""))
+        self.session_events = list(rt.get("session_events", []))
+        self.night_first_email_sent = bool(rt.get("night_first_email_sent", False))
+        self.night_events_recorded = bool(rt.get("night_events_recorded", False))
 
         self.high_v_since = None
         self.low_v_since = None
@@ -239,6 +256,10 @@ class WallboxManager:
             "last_inc_ts": self.last_inc_ts,
             "last_dec_ts": self.last_dec_ts,
             "last_notify_ts": self.last_notify_ts,
+            "session_start_str": self.session_start_str,
+            "session_events": self.session_events[-200:],
+            "night_first_email_sent": self.night_first_email_sent,
+            "night_events_recorded": self.night_events_recorded,
             "active_solar_session": self.active_solar_session,
         }
         tmp = STATE_FILE + ".tmp"
@@ -308,7 +329,9 @@ class WallboxManager:
         return ok1 or ok2
 
     def start_charging(self):
-        self.last_daemon_action_ts = time.time()
+        now = time.time()
+        self.last_daemon_action_ts = now
+        self.last_start_cmd_ts = now
         self.ha_call_service("input_boolean", "turn_on", {"entity_id": ENT_AVVIO_RICHIESTO})
         ok = self.ha_call_service("switch", "turn_on", {"entity_id": ENT_WB_SWITCH})
         log(f"Comando AVVIO ricarica inviato (ok={ok})")
@@ -328,7 +351,7 @@ class WallboxManager:
         log(f"Annuncio Alexa inviato (ok={ok}): {text}")
         return ok
 
-    def send_email(self, text, details=""):
+    def send_email(self, text, details="", subject=None, raw_body=None):
         cfg = load_env(MAIL_ENV_FILE)
         smtp_user = cfg.get("SMTP_USER", MAIL_TO_DEFAULT)
         smtp_pass = cfg.get("SMTP_PASS", "")
@@ -343,13 +366,16 @@ class WallboxManager:
         msg = EmailMessage()
         msg["From"] = f"{MAIL_FROM_NAME} <{smtp_user}>"
         msg["To"] = mail_to
-        msg["Subject"] = MAIL_SUBJECT
-        body = (
-            f"{text}\n\n"
-            f"Data e ora: {now_str('%d/%m/%Y %H:%M:%S')}\n"
-        )
-        if details:
-            body += f"Dettagli: {details}\n"
+        msg["Subject"] = subject or MAIL_SUBJECT
+        if raw_body is not None:
+            body = raw_body
+        else:
+            body = (
+                f"{text}\n\n"
+                f"Data e ora: {now_str('%d/%m/%Y %H:%M:%S')}\n"
+            )
+            if details:
+                body += f"Dettagli: {details}\n"
         msg.set_content(body)
 
         try:
@@ -359,14 +385,37 @@ class WallboxManager:
                 server.ehlo()
                 server.login(smtp_user, smtp_pass)
                 server.send_message(msg)
-            log(f"Email inviata a {mail_to}: {text}")
+            log(f"Email inviata a {mail_to}: {subject or MAIL_SUBJECT} | {text[:120]}")
             return True
         except Exception as e:
             log(f"Errore invio email: {e}")
             return False
 
-    def notify_event(self, text, details="", force=False):
+    def notify_event(self, text, details="", force=False, bypass_quiet=False):
         now = time.time()
+        if not bypass_quiet and is_night_quiet_hours():
+            self.night_events_recorded = True
+            if not self.night_first_email_sent:
+                self.night_first_email_sent = True
+                self.last_notify_ts = now
+                self._save_state()
+                night_note = (
+                    "Fascia notturna silenziosa (22:00-08:00): annunci Alexa disattivati. "
+                    "Non verranno inviate altre email intermedie; al termine della ricarica "
+                    "riceverai un'unica email di riepilogo con tutti gli eventi registrati."
+                )
+                full_details = f"{details}\n{night_note}" if details else night_note
+                log(f"Fascia notturna (22:00-08:00): invio prima email della sessione (Alexa silenziata): {text}")
+                threading.Thread(
+                    target=self.send_email,
+                    args=(text, full_details),
+                    daemon=True,
+                ).start()
+            else:
+                self._save_state()
+                log(f"Fascia notturna (22:00-08:00): prima email già inviata, evento solo in storico/report: {text}")
+            return
+
         if not force and (now - self.last_notify_ts) < NOTIFY_THROTTLE_SEC:
             log(f"Notifica soppressa per limite 5 min: {text}")
             return
@@ -383,9 +432,56 @@ class WallboxManager:
         self.send_alexa_announcement(text)
         self.send_email(text, details)
 
+    def _finalize_auto_session(self, reason, wb_sess_kwh=0.0, wb_v=0.0, cur_amp=None):
+        events = list(self.session_events)
+        should_send_report = self.night_events_recorded and len(events) > 0
+        start_str = self.session_start_str or (events[0]["ts_str"] if events else now_str("%d/%m/%Y %H:%M"))
+        init_amp = self.init_amp
+
+        self.session_events = []
+        self.night_first_email_sent = False
+        self.night_events_recorded = False
+        self.session_start_str = ""
+        self._save_state()
+
+        if not should_send_report:
+            return
+
+        end_str = now_str("%d/%m/%Y %H:%M:%S")
+        lines = [
+            "Riepilogo gestione corrente di ricarica (fascia notturna silenziosa 22:00-08:00)",
+            "",
+            f"Inizio sessione: {start_str}",
+            f"Fine sessione: {end_str}",
+            f"Esito: {reason}",
+            f"Corrente iniziale di riferimento: {init_amp} A",
+        ]
+        if cur_amp is not None:
+            lines.append(f"Corrente finale impostata: {cur_amp} A")
+        if wb_v and wb_v > 50:
+            lines.append(f"Tensione rilevata a fine sessione: {wb_v:.1f} V")
+        if wb_sess_kwh and wb_sess_kwh > 0:
+            lines.append(f"Energia erogata nella sessione: {wb_sess_kwh:.2f} kWh".replace(".", ","))
+        lines.append(f"Totale eventi registrati: {len(events)}")
+        lines.append("")
+        lines.append("Dettaglio cronologico di tutti gli eventi:")
+        for idx, ev in enumerate(events, 1):
+            lines.append(f"{idx}. [{ev['ts_str']}] {ev['stato']} -> {ev['correzione']}")
+        lines.append("")
+        lines.append("Tutti gli eventi sono consultabili anche nello Storico in Home Assistant.")
+
+        report_body = "\n".join(lines) + "\n"
+        summary_label = f"Riepilogo finale ({len(events)} eventi, {reason})"
+        log(f"Invio email di riepilogo finale sessione notturna ({len(events)} eventi, esito: {reason}).")
+        threading.Thread(
+            target=self.send_email,
+            args=(summary_label, "", MAIL_SUBJECT_REPORT, report_body),
+            daemon=True,
+        ).start()
+
     # ---------------- STORICI & MQTT ----------------
 
-    def add_current_history(self, stato, correzione):
+    def add_current_history(self, stato, correzione, record_in_session=True):
         entry = {
             "ts_str": now_str("%d/%m/%Y %H:%M"),
             "stato": stato,
@@ -394,6 +490,17 @@ class WallboxManager:
         with self.lock:
             self.state["current_history"].insert(0, entry)
             self.state["current_history"] = self.state["current_history"][:MAX_HISTORY_ITEMS]
+            if record_in_session:
+                night_now = is_night_quiet_hours()
+                if night_now:
+                    self.night_events_recorded = True
+                self.session_events.append({
+                    "ts_str": now_str("%d/%m/%Y %H:%M:%S"),
+                    "stato": stato,
+                    "correzione": correzione,
+                    "night": night_now,
+                })
+                self.session_events = self.session_events[-200:]
             self._save_state()
         self.publish_current_history(force=True)
 
@@ -533,6 +640,7 @@ class WallboxManager:
                             "Test completato: il gestore della Wallbox è collegato correttamente ai dispositivi Alexa e alla posta elettronica.",
                             details="Test manuale dal server Home Assistant.",
                             force=True,
+                            bypass_quiet=True,
                         )
                 proc.wait()
             except Exception as e:
@@ -555,22 +663,31 @@ class WallboxManager:
             self.manual_interaction = False
             self.resume_v_since = None
 
-    def _step_auto_current(self, now, cavo, is_connected, is_charging, wb_v, slider_amp, auto_on, solo_on):
+    def _step_auto_current(self, now, cavo, is_connected, is_charging, wb_v, slider_amp, wb_sess_kwh, auto_on, solo_on):
         if solo_on:
+            if self.auto_session_init or self.emergency_stopped or self.session_events:
+                self._finalize_auto_session("Passaggio a modalità Solo da solare", wb_sess_kwh, wb_v, slider_amp)
             self._reset_auto_current(clear_emergency=True)
             self.cur_status_text = "Esclusa (modalità Solo da solare attiva)"
             return
 
         if not auto_on:
-            if self.auto_session_init or self.emergency_stopped:
+            if self.auto_session_init or self.emergency_stopped or self.session_events:
+                self._finalize_auto_session("Gestione Automatica Corrente disattivata", wb_sess_kwh, wb_v, slider_amp)
                 self._reset_auto_current(clear_emergency=True)
                 self._save_state()
             self.cur_status_text = "Disattivata"
             return
 
         if not is_connected:
-            if self.auto_session_init or self.emergency_stopped:
+            if self.auto_session_init or self.emergency_stopped or self.session_events:
                 log("Cavo scollegato: annullato stato gestione automatica / riavvio emergenza.")
+                if self.emergency_stopped:
+                    self.add_current_history(
+                        f"{wb_v:.1f} V",
+                        "Cavo scollegato durante attesa riavvio emergenza (15 min)",
+                    )
+                self._finalize_auto_session("Cavo scollegato", wb_sess_kwh, wb_v, slider_amp)
                 self._reset_auto_current(clear_emergency=True)
                 self._save_state()
             self.cur_status_text = "Attiva — in attesa collegamento cavo"
@@ -579,12 +696,25 @@ class WallboxManager:
         # Verifica interazione manuale utente fuori dalla finestra di grazia del daemon (15 s)
         outside_grace = (now - self.last_daemon_action_ts) > 15.0
 
-        # ---- CASO A: In attesa di riavvio automatico dopo arresto < 190 V ----
+        # ---- CASO A: In attesa di riavvio automatico dopo arresto < 190 V (attesa 15 min) ----
         if self.emergency_stopped:
             if outside_grace and (is_charging or (self.expected_amp is not None and slider_amp != self.expected_amp)):
                 log("Interazione manuale rilevata dopo arresto <190 V: riavvio automatico annullato.")
+                self.add_current_history(
+                    f"{wb_v:.1f} V / {slider_amp} A",
+                    "Interazione manuale: riavvio automatico dopo emergenza annullato",
+                )
                 self.manual_interaction = True
                 self.emergency_stopped = False
+                if is_charging:
+                    self.init_amp = max(MIN_AMP, min(32, int(slider_amp)))
+                    self.expected_amp = self.init_amp
+                    self.auto_session_init = True
+                    self.low_voltage_active = False
+                    self.gradual_resume = False
+                else:
+                    self._finalize_auto_session("Interazione manuale dopo arresto emergenza", wb_sess_kwh, wb_v, slider_amp)
+                    self._reset_auto_current(clear_emergency=True)
                 self._save_state()
                 return
 
@@ -600,7 +730,7 @@ class WallboxManager:
             rem_stab = max(0, int(RESUME_STABLE_SEC - stable_s)) if self.resume_v_since else RESUME_STABLE_SEC
 
             if elapsed >= RESUME_WAIT_SEC and self.resume_v_since is not None and stable_s >= RESUME_STABLE_SEC:
-                log(f"Tensione ripristinata ({wb_v:.1f} V >= 220 V): riavvio automatico da 10 A (target {self.init_amp} A).")
+                log(f"Attesa 15 min completata (tensione {wb_v:.1f} V >= {RESUME_VOLTAGE_THRESHOLD:.0f} V): riavvio automatico da 10 A (target {self.init_amp} A).")
                 self.set_charging_current(MIN_AMP)
                 self.start_charging()
                 self.emergency_stopped = False
@@ -615,24 +745,28 @@ class WallboxManager:
 
                 self.add_current_history(
                     f"{wb_v:.1f} V (a vuoto)",
-                    f"Riavvio automatico da 10 A (target {self.init_amp} A)",
+                    f"Riavvio automatico dopo 15 min da 10 A (target {self.init_amp} A)",
                 )
                 self.notify_event(
-                    f"Il gestore della Wallbox ha riavviato la ricarica a 10 Ampere dopo il ripristino della tensione a {wb_v:.1f} Volt.",
-                    details=f"Tensione a vuoto stabile a {wb_v:.1f} V. Risalita graduale prevista fino a {self.init_amp} A.",
+                    f"Il gestore della Wallbox ha riavviato la ricarica a 10 Ampere dopo 15 minuti di attesa con tensione a {wb_v:.1f} Volt.",
+                    details=f"Tensione a vuoto {wb_v:.1f} V. Riavvio dal minimo (10 A) con risalita graduale prevista fino a {self.init_amp} A.",
                     force=True,
                 )
-                self.cur_status_text = f"Riavviata a 10 A (obiettivo {self.init_amp} A)"
+                self.cur_status_text = f"Riavviata a 10 A dopo 15 min (obiettivo {self.init_amp} A)"
             else:
                 self.cur_status_text = (
                     f"Arresto emergenza (<190 V) — Rete {wb_v:.1f} V | "
-                    f"attesa {rem_wait // 60}m {rem_wait % 60}s, stabilità ≥220 V: {rem_stab}s"
+                    f"riavvio a 10 A tra {rem_wait // 60}m {rem_wait % 60}s (stabilità ≥{int(RESUME_VOLTAGE_THRESHOLD)} V: {rem_stab}s)"
                 )
             return
 
         # ---- CASO B: Cavo collegato ma non in carica ----
         if not is_charging:
             if self.auto_session_init:
+                if (now - self.last_start_cmd_ts) <= 25.0:
+                    self.cur_status_text = f"Avvio ricarica in corso a {self.expected_amp or MIN_AMP} A..."
+                    return
+                self._finalize_auto_session("Ricarica terminata", wb_sess_kwh, wb_v, slider_amp)
                 self._reset_auto_current(clear_emergency=False)
                 self._save_state()
             self.cur_status_text = f"Attiva — cavo collegato, in attesa avvio carica (Rete {wb_v:.1f} V)"
@@ -652,12 +786,17 @@ class WallboxManager:
             self.low_v_since = None
             self.emerg_v_since = None
             self.recov_220_since = None
+            self.session_start_str = now_str("%d/%m/%Y %H:%M")
+            self.session_events = []
+            self.night_first_email_sent = False
+            self.night_events_recorded = False
             self._save_state()
             log(f"Gestione Automatica agganciata: iniziale={self.init_amp} A, tensione={self.init_voltage:.1f} V")
 
         # Rilevamento modifica manuale dello slider da parte dell'utente durante la carica
         if outside_grace and self.expected_amp is not None and cur_amp != self.expected_amp:
             log(f"Modifica manuale rilevata ({self.expected_amp} A -> {cur_amp} A): aggiorno corrente iniziale.")
+            prev_amp = self.expected_amp
             self.init_amp = cur_amp
             self.expected_amp = cur_amp
             self.low_voltage_active = False
@@ -666,6 +805,13 @@ class WallboxManager:
             self.low_v_since = None
             self.recov_220_since = None
             self.last_inc_ts = now
+            if self.session_events:
+                self.session_events.append({
+                    "ts_str": now_str("%d/%m/%Y %H:%M:%S"),
+                    "stato": f"{wb_v:.1f} V / {prev_amp} A",
+                    "correzione": f"Modifica manuale corrente a {cur_amp} A (nuovo riferimento)",
+                    "night": is_night_quiet_hours(),
+                })
             self._save_state()
 
         if wb_v < 50.0:
@@ -677,7 +823,7 @@ class WallboxManager:
             if self.emerg_v_since is None:
                 self.emerg_v_since = now
             if (now - self.emerg_v_since) >= EMERG_STABLE_SEC:
-                log(f"EMERGENZA: tensione {wb_v:.1f} V < 190 V a 10 A -> ARRESTO RICARICA!")
+                log(f"EMERGENZA: tensione {wb_v:.1f} V < 190 V a 10 A -> ARRESTO RICARICA (attesa 15 min)!")
                 self.stop_charging()
                 self.emergency_stopped = True
                 self.emergency_stop_ts = now
@@ -688,14 +834,14 @@ class WallboxManager:
 
                 self.add_current_history(
                     f"{wb_v:.1f} V / 10 A",
-                    "Arresto emergenza per abbassamento anomalo voltaggio (<190 V)",
+                    "Arresto emergenza per abbassamento anomalo voltaggio (<190 V) — riavvio tra 15 min",
                 )
                 self.notify_event(
                     f"Attenzione: il gestore della Wallbox ha arrestato la ricarica a causa di un abbassamento anomalo del voltaggio a {wb_v:.1f} Volt.",
-                    details=f"Corrente era al minimo (10 A), tensione scesa a {wb_v:.1f} V. Riavvio automatico previsto dopo 7 minuti se la tensione torna stabile almeno a 220 V.",
+                    details=f"Corrente era al minimo (10 A), tensione scesa a {wb_v:.1f} V. Riavvio automatico previsto dopo 15 minuti partendo da 10 A.",
                     force=True,
                 )
-                self.cur_status_text = f"Arresto emergenza ({wb_v:.1f} V < 190 V)"
+                self.cur_status_text = f"Arresto emergenza ({wb_v:.1f} V < 190 V — attesa 15 min)"
             return
         else:
             self.emerg_v_since = None
@@ -1083,7 +1229,7 @@ class WallboxManager:
                     self.prev_auto_cur_on = auto_on
 
                     self._step_auto_current(
-                        now, cavo, is_connected, is_charging, wb_v, slider_amp, auto_on, fv_solo_on
+                        now, cavo, is_connected, is_charging, wb_v, slider_amp, wb_sess_kwh, auto_on, fv_solo_on
                     )
                     self._step_solar(
                         now,
